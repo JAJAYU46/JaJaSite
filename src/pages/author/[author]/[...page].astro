@@ -43,6 +43,8 @@ export async function getStaticPaths({ paginate }: any) {
 }
 
 const { author } = Astro.params;
+// Keep existing bookmarks useful while author links now lead to the portfolio.
+if (author === 'jaja') return Astro.redirect(getAssetUrl('/projects/'), 301);
 const { pageProps, maxPages } = Astro.props;
 const { page } = pageProps;
 

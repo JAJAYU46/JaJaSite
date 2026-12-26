@@ -17,11 +17,10 @@ const { title, cover, tags, author, description } = post.data;
 // Resolve author entry using reference
 const authorEntry = author ? await getEntry(author) : null;
 const authorData = authorEntry ? authorEntry.data : null;
-const authorId = authorEntry ? authorEntry.id : '';
 
 // Generate links
 const postLink = getAssetUrl(`/${post.id}/`);
-const authorLink = getAssetUrl(`/author/${authorId}/`);
+const authorLink = getAssetUrl('/projects/');
 
 // Calculate reading time & excerpt
 const articleBody = post.data.editorSections ? renderSections(post.data.editorSections, import.meta.env.BASE_URL) : post.body || '';

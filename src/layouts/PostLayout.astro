@@ -26,7 +26,6 @@ const { title, cover, tags = [], author, date, description, subclass, disqus } =
 // Resolve author using data collection entry reference
 const authorEntry = author ? await getEntry(author) : null;
 const authorData = authorEntry ? authorEntry.data : null;
-const authorKey = authorEntry ? authorEntry.id : '';
 
 // Get all posts for next/prev/related suggestions
 const allPostsUnsorted = await getCollection('posts', ({ data }) => !data.draft);
@@ -119,16 +118,16 @@ const isDisqusEnabled = disqus !== false && SITE_CONFIG.disqus;
                                 <img class="author-profile-image" src={getAssetUrl(authorData.picture)} alt={authorData.name} loading="lazy" />
                             )}
                             <section class="author-card-content">
-                                <h4 class="author-card-name"><a href={getAssetUrl(`/author/${authorKey}/`)}>{authorData.name}</a></h4>
+                                <h4 class="author-card-name"><a href={getAssetUrl('/projects/')}>{authorData.name}</a></h4>
                                 {authorData.bio ? (
                                     <p>{authorData.bio}</p>
                                 ) : (
-                                    <p>Read <a href={getAssetUrl(`/author/${authorKey}/`)}>more posts</a> by this author.</p>
+                                    <p>Explore <a href={getAssetUrl('/projects/')}>more projects</a> by this author.</p>
                                 )}
                             </section>
                         </section>
                         <div class="post-full-footer-right">
-                            <a class="author-card-button" href={getAssetUrl(`/author/${authorKey}/`)}>More Projects</a>
+                            <a class="author-card-button" href={getAssetUrl('/projects/')}>More Projects</a>
                         </div>
                     )}
                 </footer>

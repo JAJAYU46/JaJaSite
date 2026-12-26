@@ -981,6 +981,8 @@ html.dark-mode .post-full-content strong { color:var(--ice); }
 
 
 .tag-template .post-feed,.author-template .post-feed { margin-top:30px; }
+.tag-template .archive-projects .post-feed.standard-feed { margin:0; }
+.tag-template .site-nav { height:auto; min-height:var(--nav-height,76px); }
 
 
 

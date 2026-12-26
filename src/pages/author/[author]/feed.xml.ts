@@ -26,7 +26,7 @@ export async function GET(context: any) {
   
   const siteUrl = context.site || 'https://casper.leons.dev/';
   const feedUrl = new URL(getAssetUrl(`/author/${author}/feed.xml`), siteUrl).toString();
-  const indexUrl = new URL(getAssetUrl(`/author/${author}/`), siteUrl).toString();
+  const indexUrl = new URL(getAssetUrl('/projects/'), siteUrl).toString();
 
   return generateAtomFeed(filteredPosts, {
     title: `${SITE_CONFIG.title} | ${authorData.name}`,
