@@ -59,10 +59,11 @@
         "mediaType": "youtube",
         "mediaUrl": "https://youtu.be/8V2RxQ7iVGw",
         "visible": true,
-        "poster": "uploads/879fe557-d815-406c-97c1-252fccf787db.jpg"
+        "poster": "uploads/f0e263ed-1f63-485e-9d9c-b40c800c7a3e.jpg"
       }
     ],
-    "captionDelay": 1
+    "captionDelay": 2,
+    "thumbnailDelay": 0.5
   },
   "timelineTitle": "Education & Key Experience",
   "timeline": [

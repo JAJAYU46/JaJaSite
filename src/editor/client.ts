@@ -409,6 +409,8 @@ function heroPanel(box: HTMLElement) {
   for (const key of ['eyebrow', 'title', 'description', 'badge']) inputField(box, `Spotlight ${key}`, spotlight[key], value => { spotlight[key] = value; changed('spotlight'); });
   const delayField = inputField(box, 'Video caption duration after arrow navigation (seconds)', spotlight.captionDelay ?? 3, value => { spotlight.captionDelay = value; changed('spotlight'); rootSpotlightDelay(); }, 'number');
   delayField.setAttribute('min', '0'); delayField.setAttribute('max', '60'); delayField.setAttribute('step', '0.5');
+  const holdField = inputField(box, 'Thumbnail hold after captions fade (seconds)', spotlight.thumbnailDelay ?? 1, value => { spotlight.thumbnailDelay = value; changed('spotlight'); rootSpotlightDelay(); }, 'number');
+  holdField.setAttribute('min', '0'); holdField.setAttribute('max', '60'); holdField.setAttribute('step', '0.5');
   function rootSpotlightDelay() { $('.cinematic-spotlight')?.dispatchEvent(new Event('jaja:spotlight-delay')); }
   spotlight.slides.forEach((slide: RecordData, index: number) => {
     const row = sortedRow(box, spotlight.slides, index, slide.headline || 'Spotlight slide', { hide: true, duplicate: true });
@@ -564,6 +566,7 @@ function applyPreview(part = '') {
 function previewSpotlight(spotlight: RecordData) {
   const root = $('.cinematic-spotlight'), stage = $('.cinematic-stage'); if (!root || !stage || !templates.slide) return;
   root.dataset.cinematicCaptionDelay = String(spotlight.captionDelay ?? 3);
+  root.dataset.cinematicThumbnailDelay = String(spotlight.thumbnailDelay ?? 1);
   setText('.cinematic-eyebrow', spotlight.eyebrow); setText('#cinematic-title', spotlight.title); setText('.cinematic-introduction', spotlight.description); setText('.cinematic-badge', spotlight.badge);
   const entries = spotlight.slides.filter((s: RecordData) => s.visible && catalog.some(p => p.id === s.projectId && !p.draft));
   const nodes = Array.from(stage.querySelectorAll<HTMLElement>('[data-cinematic-slide]'));

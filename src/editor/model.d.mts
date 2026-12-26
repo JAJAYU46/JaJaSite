@@ -15,7 +15,7 @@ export function resolveHeroBackground(hero: unknown, base?: string): { type: str
 export function spotlightMediaSignature(entry: unknown, project: unknown): string;
 export function assertSavedYouTubeSettings(requested: unknown, saved: unknown): void;
 export function spotlightPreviewIndex(entries: { id: string }[], activeId?: string, previousIndex?: number): number;
-export function createSpotlightIntro(options: { onPhase: (phase: string) => void; onReady: () => void }): { readonly phase: string; start(seconds: number, fadeMs?: number): void; setVisible(visible: boolean): void; finish(): void; cancel(): void; dispose(): void };
+export function createSpotlightIntro(options: { onPhase: (phase: string) => void; onReady: () => void }): { readonly phase: string; start(seconds: number, fadeMs?: number, holdSeconds?: number): void; setVisible(visible: boolean): void; skipCaptions(): void; finish(): void; cancel(): void; dispose(): void };
 export function richText(markdown?: string, base?: string): string;
 export function renderBlock(block: Block, base?: string): string;
 export function renderSections(sections: Section[], base?: string): string;

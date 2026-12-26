@@ -27,7 +27,7 @@ const more = projects.filter(p => p.data.showOnHome && !featured.some(f => f.id 
 // Spotlight copy is editorial; project titles and real image galleries stay in the collection.
 // Add a videoPath only when an actual local clip has been supplied under public/.
 const spotlightDefinitions = home.spotlight.slides.map(entry => ({ poster: '', toolbarTitle: '', playbackRate: 1, ...entry })).filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
-const spotlightSettings = { captionDelay: 3, ...home.spotlight };
+const spotlightSettings = { captionDelay: 3, thumbnailDelay: 1, ...home.spotlight };
 const publicDirectory = resolve('public');
 function spotlightMedia(path?: string | null, allowExternal = true): string | undefined {
   if (!path) return undefined;
@@ -109,7 +109,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
          CINEMATIC PROJECT SPOTLIGHT
          大型影片橫幅放在 Education 前面
          ======================================== -->
-    <section class="cinematic-spotlight" data-cinematic-caption-delay={spotlightSettings.captionDelay} aria-labelledby="cinematic-title" aria-roledescription="carousel">
+    <section class="cinematic-spotlight" data-cinematic-caption-delay={spotlightSettings.captionDelay} data-cinematic-thumbnail-delay={spotlightSettings.thumbnailDelay} aria-labelledby="cinematic-title" aria-roledescription="carousel">
       <div class="cinematic-container">
         <header class="cinematic-heading">
           <p class="cinematic-eyebrow">{home.spotlight.eyebrow}</p>
@@ -245,7 +245,11 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
       this.dispatchEvent(new Event('volumechange'));
     }
     set currentTime(time: number) { this.player?.seekTo?.(time, true); }
-    load() { /* Loading is deferred until play is permitted. */ }
+    private prepare() {
+      if (!this.ready) this.ready = this.initialize().catch(error => { this.ready = undefined; throw error; });
+      return this.ready;
+    }
+    load() { void this.prepare().catch(() => { if (!this.destroyed) this.dispatchEvent(new Event('error')); }); }
     private applyPlaybackRate() {
       if (!this.player) return;
       try {
@@ -257,8 +261,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
     }
     async play() {
       const generation = ++this.generation;
-      if (!this.ready) this.ready = this.initialize().catch(error => { this.ready = undefined; throw error; });
-      await this.ready;
+      await this.prepare();
       if (this.destroyed || generation !== this.generation) return;
       this.player?.mute?.();
       this.silent = true;
@@ -278,7 +281,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
       const url = new URL(this.iframe.dataset.cinematicYoutube!);
       const id = url.pathname.split('/').pop()!;
       Object.entries({ enablejsapi: '1', autoplay: '0', mute: '1', playsinline: '1', controls: '0', loop: '1', rel: '0', origin: window.location.origin }).forEach(([key, value]) => url.searchParams.set(key, value));
-      if (/^[\w-]{11}$/.test(id)) url.searchParams.set('playlist', id);
+      if (id !== 'videoseries' && /^[\w-]{11}$/.test(id)) url.searchParams.set('playlist', id);
       this.iframe.src = url.href;
       await new Promise<void>((resolve, reject) => {
         const timeout = this.readyTimeout = window.setTimeout(() => {
@@ -344,7 +347,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
       onPhase: phase => { root.dataset.cinematicPhase = phase; },
       onReady: () => syncMedia(),
     });
-    const startIntro = () => intro.start(Number(root.dataset.cinematicCaptionDelay ?? 3), motion.matches ? 0 : 350);
+    const startIntro = () => intro.start(Number(root.dataset.cinematicCaptionDelay ?? 3), motion.matches ? 0 : 350, Number(root.dataset.cinematicThumbnailDelay ?? 1));
     const clearIntro = () => { timedIntro = false; intro.cancel(); delete root.dataset.cinematicPhase; };
     const hasVideo = (state: MediaState) => !!state.video && !state.videoFailed;
     const permitted = (state: MediaState) => !disposed && (!timedIntro || intro.phase === 'ready') && states[active] === state && inView && !document.hidden && !state.pausedByUser && (!motion.matches || state.manualMotion);
@@ -407,23 +410,31 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
         void advanceImage(state);
       }, 5000);
     }
+    function prepareMedia(state: MediaState) {
+      if (!state.video || state.loaded) return;
+      const video = state.video;
+      if (video instanceof HTMLVideoElement) {
+        // Fetch media behind the thumbnail without allowing native autoplay.
+        video.autoplay = false; video.preload = 'auto';
+        const source = video.querySelector<HTMLSourceElement>('source[data-cinematic-src]');
+        if (source) source.src = source.dataset.cinematicSrc || '';
+      }
+      state.loaded = true;
+      video.load();
+    }
     function syncMedia() {
       intro.setVisible(timedIntro && inView && !document.hidden);
       states.forEach(state => {
         stopTimer(state);
         const video = state.video;
+        if (timedIntro && states[active] === state && inView && !document.hidden && hasVideo(state)) prepareMedia(state);
         if (!permitted(state)) {
           video?.pause();
           return;
         }
         if (!hasVideo(state)) { startTimer(state); return; }
         if (!video || state.blocked) return;
-        if (!state.loaded) {
-          const source = video instanceof HTMLVideoElement ? video.querySelector<HTMLSourceElement>('source[data-cinematic-src]') : null;
-          if (source) source.src = source.dataset.cinematicSrc || '';
-          state.loaded = true;
-          video.load();
-        }
+        prepareMedia(state);
         if (video.paused) {
           video.muted = true;
           const epoch = state.epoch;
@@ -551,6 +562,18 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
       arrow.addEventListener('focus', restoreHover, options);
     });
     root.querySelector('.cinematic-stage')?.addEventListener('pointerleave', () => { if (timedIntro && intro.phase === 'ready') clearIntro(); }, options);
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const skipCaptionWait = (event: Event) => {
+      if (!finePointer.matches || !timedIntro || intro.phase !== 'intro') return;
+      if ((event as PointerEvent).pointerType === 'touch') return;
+      if (document.body?.classList.contains('jaja-editing') || root.querySelector('.cinematic-content:focus-within')) return;
+      if (!(event.target instanceof Element) || event.target.closest('.cinematic-arrow')) return;
+      // Skip only the caption wait; the fade and thumbnail hold still run in full.
+      intro.skipCaptions(); syncMedia();
+    };
+    const stage = root.querySelector('.cinematic-stage');
+    stage?.addEventListener('pointerover', skipCaptionWait, options);
+    stage?.addEventListener('pointermove', skipCaptionWait, options);
     dots.forEach((dot, index) => dot.addEventListener('click', () => showSlide(index), options));
     root.addEventListener('keydown', event => {
       if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('[data-cinematic-prev], [data-cinematic-next], [data-cinematic-dot]')) return;

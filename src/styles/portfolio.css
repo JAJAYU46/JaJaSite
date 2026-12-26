@@ -2616,8 +2616,8 @@ body:has(.site-nav a[href*="about"][aria-current])
 /* A newly selected project presents its thumbnail before captions fade and playback begins. */
 .cinematic-spotlight[data-cinematic-phase="intro"] .cinematic-stage :is(.cinematic-content,.cinematic-overlay,.cinematic-badge) { opacity:1; pointer-events:auto; }
 .cinematic-spotlight[data-cinematic-phase="intro"] .cinematic-toolbar-title { opacity:0; }
-.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="ready"]) .cinematic-stage :is(.cinematic-content,.cinematic-overlay,.cinematic-badge) { opacity:0; pointer-events:none; }
-.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="ready"]) .cinematic-toolbar-title { opacity:1; }
+.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="holding"],[data-cinematic-phase="ready"]) .cinematic-stage :is(.cinematic-content,.cinematic-overlay,.cinematic-badge) { opacity:0; pointer-events:none; }
+.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="holding"],[data-cinematic-phase="ready"]) .cinematic-toolbar-title { opacity:1; }
 .cinematic-spotlight .cinematic-stage:has(.cinematic-content:focus-within) .cinematic-content { opacity:1; pointer-events:auto; }
 .cinematic-switcher { position:relative; display:flex; gap:10px; flex:none; }
 .cinematic-view-icon { position:absolute; bottom:calc(100% + 10px); right:0; display:grid; place-items:center; width:38px; height:34px; color:#dceff6; background:rgba(10,33,49,.7); border:1px solid rgba(160,204,224,.38); border-radius:2px; }
@@ -2714,7 +2714,7 @@ body:has(.site-nav a[href*="about"][aria-current])
    ========================================= */
 
 :root {
-    --site-scale: 1.25;
+    --site-scale: 1.00;
 }
 
 html {

@@ -75,6 +75,7 @@ export function assertSavedYouTubeSettings(requested, saved) {
   const same = (a, b) => (a ?? 1) === (b ?? 1);
   let matches = !!saved;
   if (requested.kind === 'home') {
+    if (requested.content.spotlight.thumbnailDelay !== undefined && requested.content.spotlight.thumbnailDelay !== saved?.content?.spotlight?.thumbnailDelay) matches = false;
     for (const slide of requested.content.spotlight.slides) {
       const result = saved?.content?.spotlight?.slides?.find(item => item.id === slide.id);
       if (!result || !same(slide.playbackRate, result.playbackRate)) matches = false;
@@ -87,7 +88,7 @@ export function assertSavedYouTubeSettings(requested, saved) {
       if (!result || !same(block.playbackRate, result.playbackRate)) matches = false;
     }
   }
-  if (!matches) throw new Error('YouTube playback speed was not confirmed in the saved content. Your draft is retained. Restart pnpm run dev, reload, and restore your draft before saving again.');
+  if (!matches) throw new Error('Video settings were not confirmed in the saved content. Your draft is retained. Restart pnpm run dev, reload, and restore your draft before saving again.');
 }
 export function spotlightPreviewIndex(entries, activeId, previousIndex = 0) {
   const retained = entries.findIndex(entry => entry.id === activeId);
@@ -95,7 +96,7 @@ export function spotlightPreviewIndex(entries, activeId, previousIndex = 0) {
 }
 // One cancellable, visibility-aware intro clock per Spotlight (not per slide).
 export function createSpotlightIntro({ onPhase, onReady, now = () => performance.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
-  let phase = 'intro', remaining = 0, fade = 350, visible = false, timer, started = 0, disposed = false;
+  let phase = 'intro', remaining = 0, fade = 350, hold = 0, visible = false, timer, started = 0, disposed = false;
   const pause = () => {
     if (timer !== undefined) { clearTimer(timer); remaining = Math.max(0, remaining - (now() - started)); timer = undefined; }
   };
@@ -106,17 +107,23 @@ export function createSpotlightIntro({ onPhase, onReady, now = () => performance
       timer = undefined;
       if (disposed) return;
       if (phase === 'intro') { phase = 'fading'; remaining = fade; onPhase(phase); schedule(); }
+      else if (phase === 'fading' && hold > 0) { phase = 'holding'; remaining = hold; onPhase(phase); schedule(); }
       else { phase = 'ready'; onPhase(phase); onReady(); }
     }, remaining);
   };
   return {
     get phase() { return phase; },
-    start(seconds, fadeMs = 350) {
+    start(seconds, fadeMs = 350, holdSeconds = 0) {
       pause(); phase = 'intro'; remaining = (Number.isFinite(seconds) ? Math.max(0, Math.min(60, seconds)) : 3) * 1000;
+      hold = (Number.isFinite(holdSeconds) ? Math.max(0, Math.min(60, holdSeconds)) : 0) * 1000;
       fade = fadeMs; onPhase(phase); schedule();
     },
     setVisible(value) { if (!value) pause(); visible = value; schedule(); },
-    finish() { pause(); phase = 'fading'; remaining = fade; onPhase(phase); schedule(); },
+    skipCaptions() {
+      if (disposed || phase !== 'intro') return;
+      pause(); phase = 'fading'; remaining = fade; onPhase(phase); schedule();
+    },
+    finish() { pause(); remaining = phase === 'holding' ? 0 : fade; hold = 0; phase = 'fading'; onPhase(phase); schedule(); },
     cancel() { pause(); phase = 'ready'; },
     dispose() { pause(); disposed = true; },
   };
@@ -244,6 +251,7 @@ export function validateHome(h) {
   for (const key of ['eyebrow', 'title', 'description', 'badge']) text(h.spotlight[key], `Spotlight ${key}`, 2000);
   array(h.spotlight.slides, 'Spotlight slides', 30);
   if (h.spotlight.captionDelay !== undefined && (!Number.isFinite(h.spotlight.captionDelay) || h.spotlight.captionDelay < 0 || h.spotlight.captionDelay > 60)) fail('Caption delay must be between 0 and 60 seconds.');
+  if (h.spotlight.thumbnailDelay !== undefined && (!Number.isFinite(h.spotlight.thumbnailDelay) || h.spotlight.thumbnailDelay < 0 || h.spotlight.thumbnailDelay > 60)) fail('Thumbnail delay must be between 0 and 60 seconds.');
   h.spotlight.slides.forEach(s => {
     identity(s.id, seen); text(s.projectId, 'Project ID', 150, true); flag(s.visible, 'Slide visibility');
     for (const k of ['headline', 'subtitle', 'category', 'focus']) text(s[k], `Slide ${k}`, 2000);

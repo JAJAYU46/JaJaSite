@@ -1,6 +1,6 @@
 ---
 {
-  "title": "FAST-LIVO2 SLAM & Global Relocalization",
+  "title": "LIVO2-based SLAM & Relocalization System for AMR Robot",
   "description": "A LiDAR-Visual-Inertial SLAM system with loop closure and map-based global relocalization.",
   "date": "2026-11-08",
   "dateVerified": false,
@@ -297,10 +297,11 @@
       ]
     }
   ],
-  "cover": "",
+  "cover": "uploads/aca1b584-b8c6-49f9-bdfb-f0c2b83038d4.jpg",
   "coverAlt": "",
   "coverPosition": "center",
-  "draft": false
+  "draft": false,
+  "youtubePlaybackRate": 1
 }
 ---
 

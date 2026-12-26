@@ -78,7 +78,15 @@ test('Spotlight waits on the thumbnail, finishes its caption fade, and cancels s
   intro.setVisible(true); tick(1999); assert.equal(intro.phase, 'intro'); tick(351); assert.equal(plays, 3);
   intro.start(0, 0); tick(0); assert.equal(plays, 4);
   intro.start(60); intro.finish(); tick(350); assert.equal(plays, 5);
-  intro.start(1); intro.dispose(); tick(5000); assert.equal(plays, 5); assert.equal(timers.size, 0);
+  intro.start(0, 0, 2); tick(0); assert.equal(intro.phase, 'holding'); assert.equal(plays, 5);
+  tick(1000); intro.setVisible(false); tick(10000); assert.equal(intro.phase, 'holding');
+  intro.setVisible(true); tick(999); assert.equal(plays, 5); tick(1); assert.equal(plays, 6);
+  intro.start(0, 0, 3); tick(0); intro.start(1, 0, 0); tick(1000); assert.equal(plays, 7, 'Switching cancels the previous thumbnail hold.');
+  tick(3000); assert.equal(plays, 7);
+  intro.start(60, 350, 2); tick(500); intro.skipCaptions(); assert.equal(intro.phase, 'fading');
+  tick(350); assert.equal(intro.phase, 'holding'); tick(1000); intro.skipCaptions(); tick(999); assert.equal(plays, 7);
+  tick(1); assert.equal(plays, 8, 'Skipping captions retains the full thumbnail hold and repeated hover cannot restart it.');
+  intro.start(1); intro.dispose(); tick(5000); assert.equal(plays, 8); assert.equal(timers.size, 0);
   assert(phases.includes('fading'));
 });
 
@@ -103,6 +111,9 @@ test('YouTube defaults apply before playback and after playlist changes, with sa
     });
     const iframe = { dataset: { cinematicYoutube: 'https://www.youtube-nocookie.com/embed/FapvpN5wpkc', ...(requested === undefined ? {} : { cinematicPlaybackRate: String(requested) }) } };
     const background = new Background(iframe);
+    background.load(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(player.ratesAtPlay.length, 0, 'YouTube can initialize behind the thumbnail without playing.');
+    assert.equal(new URL(iframe.src).searchParams.get('autoplay'), '0');
     await background.play(); assert.equal(player.ratesAtPlay[0], expected);
     player.rate = 1; events.onStateChange({ data: 1 }); assert.equal(player.rate, expected, 'Playlist transitions reapply the preference.');
     const count = player.changes.length; events.onStateChange({ data: 1 }); assert.equal(player.changes.length, count, 'Do not repeatedly request an unchanged rate.');
@@ -186,24 +197,28 @@ test('Spotlight countdown only starts for arrow navigation to a video', async ()
     dataset = {}; hidden = false; classList = { add() {}, remove() {}, toggle() {} };
     setAttribute() {} removeAttribute() {} getAttribute() { return ''; }
     querySelector() { return null; } querySelectorAll() { return []; }
+    closest() { return null; }
   }
   class Video extends Node {
-    paused = true; plays = 0; load() {} pause() { this.paused = true; }
+    paused = true; plays = 0; loads = 0; load() { this.loads++; } pause() { this.paused = true; }
     play() { this.paused = false; this.plays++; this.dispatchEvent(new Event('playing')); return Promise.resolve(); }
   }
   const videos = [new Video(), null, new Video()];
   const slides = videos.map(video => { const node = new Node(); node.querySelector = selector => selector === '[data-cinematic-video]' ? video : null; return node; });
   const prev = new Node(), next = new Node(), stage = new Node(), root = new Node(), document = new Node();
+  prev.closest = () => prev; next.closest = () => next;
   const dots = slides.map(() => new Node());
   root.dataset.cinematicCaptionDelay = '3';
+  root.dataset.cinematicThumbnailDelay = '2';
   root.querySelector = selector => ({ '[data-cinematic-prev]': prev, '[data-cinematic-next]': next, '.cinematic-stage': stage })[selector] || null;
   root.querySelectorAll = selector => ({ '[data-cinematic-slide]': slides, '[data-cinematic-dot]': dots, '.cinematic-arrow': [prev, next] })[selector] || [];
   document.querySelector = () => root; document.hidden = false;
   const motion = new Node(); motion.matches = false;
+  const pointer = { matches: true };
   const context = {
-    document, window: { matchMedia: () => motion, setTimeout: clock.setTimer, clearTimeout: clock.clearTimer },
+    document, window: { matchMedia: query => query.includes('hover: hover') ? pointer : motion, setTimeout: clock.setTimer, clearTimeout: clock.clearTimer },
     createSpotlightIntro: options => createSpotlightIntro({ ...options, ...clock }),
-    AbortController, Event, HTMLVideoElement: Video, HTMLButtonElement: Node, YouTubeBackground: class {},
+    AbortController, Event, Element: Node, HTMLVideoElement: Video, HTMLButtonElement: Node, YouTubeBackground: class {},
     IntersectionObserver: class { constructor(callback) { observerCallback = callback; } observe() {} disconnect() {} },
   };
   runInNewContext(`${setup}\nsetupCinematicSpotlight();`, context);
@@ -214,15 +229,29 @@ test('Spotlight countdown only starts for arrow navigation to a video', async ()
   assert.equal(root.dataset.cinematicPhase, undefined, 'Images never start the caption countdown.');
   next.dispatchEvent(new Event('click'));
   assert.equal(root.dataset.cinematicPhase, 'intro'); assert.equal(videos[2].plays, 0);
+  assert.equal(videos[2].loads, 1); assert.equal(videos[2].autoplay, false); assert.equal(videos[2].preload, 'auto');
   tick(3000); assert.equal(root.dataset.cinematicPhase, 'fading'); assert.equal(videos[2].plays, 0);
-  tick(350); assert.equal(videos[2].plays, 1);
+  tick(350); assert.equal(root.dataset.cinematicPhase, 'holding'); assert.equal(videos[2].plays, 0);
+  tick(1999); assert.equal(videos[2].plays, 0); tick(1); assert.equal(videos[2].plays, 1);
   next.dispatchEvent(new Event('pointerenter'));
   assert.equal(root.dataset.cinematicPhase, undefined, 'Reentering an arrow restores normal hover after the countdown.');
   dots[0].dispatchEvent(new Event('click'));
   assert.equal(root.dataset.cinematicPhase, undefined, 'Progress-dot navigation does not start a countdown.');
   prev.dispatchEvent(new Event('click')); assert.equal(root.dataset.cinematicPhase, 'intro');
-  next.dispatchEvent(new Event('click')); tick(3350);
+  next.dispatchEvent(new Event('click')); tick(5350);
   assert.equal(slides[0].hidden, false); assert.equal(slides[2].hidden, true);
+  const hover = (target, pointerType = 'mouse') => {
+    const event = new Event('pointermove'); Object.defineProperties(event, { target: { value: target }, pointerType: { value: pointerType } }); stage.dispatchEvent(event);
+  };
+  prev.dispatchEvent(new Event('click')); const beforeHover = videos[2].plays;
+  hover(next); assert.equal(root.dataset.cinematicPhase, 'intro', 'Hovering arrows keeps the caption wait.');
+  hover(stage, 'touch'); assert.equal(root.dataset.cinematicPhase, 'intro', 'Touch does not trigger hover skipping.');
+  pointer.matches = false; hover(stage); assert.equal(root.dataset.cinematicPhase, 'intro'); pointer.matches = true;
+  document.body = { classList: { contains: () => true } }; hover(stage); assert.equal(root.dataset.cinematicPhase, 'intro', 'Edit Mode keeps captions editable.');
+  delete document.body;
+  tick(500); hover(stage); assert.equal(root.dataset.cinematicPhase, 'fading'); assert.equal(videos[2].plays, beforeHover);
+  tick(350); assert.equal(root.dataset.cinematicPhase, 'holding'); hover(stage); tick(1000); hover(stage);
+  tick(999); assert.equal(videos[2].plays, beforeHover); tick(1); assert.equal(videos[2].plays, beforeHover + 1);
   root.dispatchEvent(new Event('jaja:spotlight-reset')); assert.equal(timers.size, 0);
 });
 
@@ -363,6 +392,7 @@ test('Spotlight video thumbnails and toolbar titles persist without changing med
   const slide = home.content.spotlight.slides[0];
   const originalMediaUrl = slide.mediaUrl;
   home.content.spotlight.captionDelay = 4.5;
+  home.content.spotlight.thumbnailDelay = 2.5;
   slide.poster = 'uploads/thumbnail.jpg'; slide.toolbarTitle = 'Research demo';
   slide.playbackRate = 1.5;
   await store.save(home);
@@ -373,6 +403,11 @@ test('Spotlight video thumbnails and toolbar titles persist without changing med
   for (const rate of [0, -1, 3, '1.5', null]) { const invalid = structuredClone(saved); invalid.content.spotlight.slides[0].playbackRate = rate; await assert.rejects(store.save(invalid), /playback speed/); }
   assert.equal(saved.content.spotlight.slides[0].mediaUrl, originalMediaUrl);
   assert.equal(saved.content.spotlight.captionDelay, 4.5);
+  assert.equal(saved.content.spotlight.thumbnailDelay, 2.5);
+  assertSavedYouTubeSettings(home, saved);
+  const droppedHold = structuredClone(saved); delete droppedHold.content.spotlight.thumbnailDelay;
+  assert.throws(() => assertSavedYouTubeSettings(home, droppedHold), /not confirmed/);
+  for (const value of [-1, 61, '2', null]) { const invalid = structuredClone(saved); invalid.content.spotlight.thumbnailDelay = value; await assert.rejects(store.save(invalid), /Thumbnail delay/); }
   for (const value of [-1, 61, '3', null]) { const invalid = structuredClone(saved); invalid.content.spotlight.captionDelay = value; await assert.rejects(store.save(invalid), /Caption delay/); }
   saved.content.spotlight.slides[0].poster = 'javascript:alert(1)';
   await assert.rejects(store.save(saved), /thumbnail/);
