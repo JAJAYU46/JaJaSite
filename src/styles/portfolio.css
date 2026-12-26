@@ -2573,7 +2573,7 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-introduction { margin:0; color:#a8c1cf; font-size:1.6rem; line-height:1.7; }
 .cinematic-stage { position:relative; isolation:isolate; width:100%; height:clamp(560px,46vw,710px); overflow:hidden; border:1px solid rgba(143,189,209,.26); border-radius:2px; background:#071c2b; }
 .cinematic-badge { position:absolute; top:30px; left:clamp(28px,5vw,76px); z-index:4; color:#dbedf3; font-size:1.2rem; line-height:1.5; font-weight:600; letter-spacing:.2em; padding-left:15px; border-left:2px solid #8fcbdc; }
-.cinematic-slide { position:absolute; inset:0; display:flex; align-items:flex-end; padding:85px clamp(28px,5vw,76px) 126px; overflow:hidden; }
+.cinematic-slide { position:absolute; inset:0; display:flex; align-items:flex-end; padding:85px clamp(28px,5vw,76px) 174px; overflow:hidden; }
 .cinematic-spotlight [hidden] { display:none !important; }
 .cinematic-media { position:absolute; inset:0; z-index:0; overflow:hidden; background:#0a2232; container-type:size; }
 .cinematic-media img,.cinematic-media video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; object-position:var(--cinematic-position,center); }
@@ -2598,8 +2598,9 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-link { display:inline-flex; align-items:center; gap:9px; min-height:44px; color:#e1f0f5; font-size:1.4rem; font-weight:600; text-decoration:none; }
 .cinematic-link { padding:8px 0; border-bottom:1px solid #86bfce; }
 .cinematic-link:hover { color:#a7e3f1; text-decoration:none; border-color:#b1e2ee; }
-.cinematic-navigation { position:absolute; left:0; right:0; bottom:0; z-index:5; display:flex; justify-content:space-between; align-items:center; gap:24px; min-height:90px; padding:15px clamp(28px,5vw,76px); background:linear-gradient(0deg,rgba(3,17,29,.8),rgba(3,17,29,.15)); }
-.cinematic-progress { display:flex; flex:1; gap:10px; max-width:290px; }
+.cinematic-navigation { position:absolute; left:0; right:0; bottom:0; z-index:5; display:flex; justify-content:space-between; align-items:flex-end; gap:24px; min-height:90px; padding:15px clamp(28px,5vw,76px); background:linear-gradient(0deg,rgba(3,17,29,.8),rgba(3,17,29,.15)); }
+.cinematic-navigation-left { display:flex; flex:1; flex-direction:column; gap:4px; max-width:290px; min-width:0; }
+.cinematic-progress { display:flex; flex:none; width:100%; gap:10px; max-width:290px; }
 .cinematic-progress-button { display:grid; place-items:center; flex:1; height:44px; min-width:32px; padding:0; border:0; border-radius:0; background:transparent; cursor:pointer; }
 .cinematic-progress-button span { display:block; width:100%; height:3px; background:#607e8d; transition:background .2s ease; }
 .cinematic-progress-button.is-active span { background:#b0e2ed; }
@@ -2639,7 +2640,7 @@ body:has(.site-nav a[href*="about"][aria-current])
 }
 @media(max-width:380px) {
   .cinematic-navigation { flex-wrap:wrap; row-gap:4px; padding:10px 22px 14px; }
-  .cinematic-progress { flex-basis:100%; max-width:none; }
+  .cinematic-progress { flex-basis:auto; max-width:none; }
   .cinematic-navigation-right { width:100%; justify-content:flex-end; }
   .cinematic-counter { margin-right:auto; }
   .cinematic-slide { padding-bottom:142px; }
@@ -2662,10 +2663,11 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-volume[aria-pressed="true"] .cinematic-volume-off { display:none; }
 @media(max-width:760px) {
   .cinematic-navigation { flex-wrap:wrap; gap:3px 16px; }
-  .cinematic-progress { flex-basis:100%; max-width:none; }
+  .cinematic-navigation-left { flex-basis:100%; max-width:none; }
+  .cinematic-progress { flex-basis:auto; max-width:none; }
   .cinematic-navigation-right { width:100%; justify-content:flex-end; gap:8px; }
   .cinematic-counter { margin-left:auto; margin-right:3px; }
-  .cinematic-slide { padding-bottom:145px; }
+  .cinematic-slide { padding-bottom:193px; }
   .cinematic-media-control { padding-inline:9px; font-size:1.1rem; }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -2675,6 +2677,6 @@ body:has(.site-nav a[href*="about"][aria-current])
   .cinematic-navigation-right { display:grid; grid-template-columns:1fr auto auto; gap:8px; }
   .cinematic-volume { grid-column:2 / 4; }
   .cinematic-counter { grid-column:1; margin:0; }
-  .cinematic-slide { padding-bottom:195px; }
+  .cinematic-slide { padding-bottom:243px; }
   .cinematic-stage { height:760px; }
 }

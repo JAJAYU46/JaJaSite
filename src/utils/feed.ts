@@ -1,6 +1,6 @@
 import { getEntry } from 'astro:content';
 import { getAssetUrl } from '../config';
-import { renderSections } from '../editor/model.mjs';
+import { renderSections, imageUrl } from '../editor/model.mjs';
 
 interface FeedOptions {
   title: string;
@@ -48,7 +48,7 @@ export async function generateAtomFeed(posts: any[], options: FeedOptions): Prom
 
     let mediaXml = '';
     if (post.data.cover) {
-      const coverUrl = new URL(getAssetUrl(post.data.cover), siteUrl).toString();
+      const coverUrl = new URL(imageUrl(post.data.cover, import.meta.env.BASE_URL), siteUrl).toString();
       mediaXml = `<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="${escapeXml(coverUrl)}" />`;
     }
 

@@ -1,6 +1,6 @@
 import './editor.css';
 import '../styles/content-blocks.css';
-import { assetUrl, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
 import type { Section, Block } from './model.mjs';
 
 // Generic form records are validated again by the shared model and the server.
@@ -222,7 +222,7 @@ async function mediaPicker(type: string, select: (url: string) => void) {
   const grid = el('div', 'ed-media-grid');
   for (const item of media.filter(m => m.type === type)) {
     const choose = button(item.name, () => { select(item.url); close(); });
-    if (type === 'image') { const image = el('img'); image.src = assetUrl(item.url, base); image.alt = ''; image.loading = 'lazy'; choose.prepend(image); }
+    if (type === 'image') { const image = el('img'); image.src = imageUrl(item.url, base); image.alt = ''; image.loading = 'lazy'; choose.prepend(image); }
     grid.append(choose);
   }
   if (!grid.children.length) picker.append(el('p', '', 'No matching local media. Upload an image, or provide a YouTube URL for video.'));
@@ -334,10 +334,29 @@ function spotlightPanel(box: HTMLElement) {
     for (const key of ['headline', 'subtitle', 'category', 'focus']) inputField(row, `Slide ${key}`, slide[key], value => { slide[key] = value; changed('spotlight'); });
     inputField(row, 'Media type', slide.mediaType, value => { slide.mediaType = value; slide.mediaUrl = ''; changed('spotlight'); renderPanel(); }, 'select', [{ value: 'project', label: 'Existing project image/gallery' }, { value: 'image', label: 'Image' }, { value: 'video', label: 'Existing local video' }, { value: 'youtube', label: 'YouTube' }]);
     if (slide.mediaType !== 'project') {
-      const field = inputField(row, slide.mediaType === 'youtube' ? 'YouTube URL' : 'Media source', slide.mediaUrl, value => { slide.mediaUrl = value; changed('spotlight'); });
-      const set = (url: string) => { slide.mediaUrl = url; field.value = url; changed('spotlight'); };
+      const imageMode = slide.mediaType === 'image';
+      const preview = el('div', 'ed-image-preview'); const image = el('img'); const hint = el('p');
+      image.alt = 'Spotlight image preview'; image.referrerPolicy = 'no-referrer'; image.hidden = true;
+      hint.setAttribute('role', 'status'); hint.setAttribute('aria-live', 'polite'); preview.append(image, hint);
+      const updateImagePreview = () => {
+        if (!imageMode) return;
+        const source = String(slide.mediaUrl || '').trim();
+        image.hidden = true;
+        if (!source) { image.removeAttribute('src'); hint.textContent = 'Paste a public HTTPS image URL, or choose/upload an image.'; return; }
+        if (!safeUrl(source, { media: true, empty: false })) { image.removeAttribute('src'); hint.textContent = 'Use an HTTPS image URL or a local site image path.'; return; }
+        hint.textContent = 'Loading image preview…';
+        const url = imageUrl(source, base);
+        if (image.getAttribute('src') !== url) image.src = url;
+        else if (image.complete) { image.hidden = !image.naturalWidth; hint.textContent = image.naturalWidth ? 'Image preview' : 'Image unavailable. Check that the URL is public and points directly to an image.'; }
+      };
+      image.addEventListener('load', () => { image.hidden = false; hint.textContent = 'Image preview'; });
+      image.addEventListener('error', () => { image.hidden = true; hint.textContent = 'Image unavailable. Check that the URL is public and points directly to an image.'; });
+      const field = inputField(row, slide.mediaType === 'youtube' ? 'YouTube URL' : imageMode ? 'Image URL / local path' : 'Media source', slide.mediaUrl, value => { slide.mediaUrl = value.trim(); changed('spotlight'); updateImagePreview(); });
+      if (imageMode) { field.setAttribute('placeholder', 'https://example.com/image.jpg'); field.setAttribute('inputmode', 'url'); field.addEventListener('blur', () => { field.value = slide.mediaUrl; }); }
+      const set = (url: string) => { slide.mediaUrl = url; field.value = url; changed('spotlight'); updateImagePreview(); };
       if (slide.mediaType !== 'youtube') row.append(button('Choose existing media', () => mediaPicker(slide.mediaType === 'video' ? 'video' : 'image', set)));
       if (slide.mediaType === 'image') row.append(button('Upload slide image', () => uploadImage(set)));
+      if (imageMode) { row.append(el('p', '', 'External image links are saved as URLs without downloading. Public Google Drive file-sharing links are converted automatically for display; the original link is preserved.')); row.append(preview); updateImagePreview(); }
     }
   });
   box.append(button('+ Spotlight Slide', () => { if (!catalog.length) return; spotlight.slides.push({ id: uid(), projectId: catalog[0].id, headline: catalog[0].title, subtitle: '', category: '', focus: '', mediaType: 'project', mediaUrl: '', visible: true }); changed('spotlight'); renderPanel(); }));
@@ -400,7 +419,7 @@ function applyPreview(part = '') {
       } else if (m.cover && article && heading) {
         let cover = existingHero && $<HTMLImageElement>('img', existingHero);
         if (!cover || iframe) { const figure = el('figure', 'post-full-image'); cover = el('img'); figure.append(cover); if (existingHero) existingHero.replaceWith(figure); else article.insertBefore(figure, heading); }
-        cover.src = safeHref(m.cover); cover.alt = m.coverAlt; cover.style.objectPosition = m.coverPosition;
+        cover.src = imageUrl(m.cover, base); cover.alt = m.coverAlt; cover.style.objectPosition = m.coverPosition;
       } else existingHero?.remove();
     }
     addPencils(); return;
@@ -409,7 +428,7 @@ function applyPreview(part = '') {
   if (!part || part === 'hero') {
     const hero = home.hero; setText('.hero-copy .eyebrow', hero.eyebrow); const title = $('.hero-copy h1'); if (title) title.replaceChildren(document.createTextNode(hero.headline + ' '), el('span', '', hero.name));
     setText('.hero-description', hero.description); setText('.portrait-caption', hero.portraitCaption);
-    const portrait = $<HTMLImageElement>('.portrait-frame img'); if (portrait) { portrait.src = safeHref(hero.portrait); portrait.alt = hero.portraitAlt; portrait.style.objectPosition = `${hero.focalX}% ${hero.focalY}%`; }
+    const portrait = $<HTMLImageElement>('.portrait-frame img'); if (portrait) { portrait.src = imageUrl(hero.portrait, base); portrait.alt = hero.portraitAlt; portrait.style.objectPosition = `${hero.focalX}% ${hero.focalY}%`; }
     const actions = $('.hero-actions'); if (actions) actions.replaceChildren(...hero.buttons.filter((b: RecordData) => b.visible).map((entry: RecordData, index: number) => { const a = el('a', index === 0 ? 'pill primary' : 'pill', entry.label); a.href = safeHref(entry.url); return a; }));
   }
   if (!part || part === 'spotlight') previewSpotlight(home.spotlight);
@@ -426,7 +445,7 @@ function applyPreview(part = '') {
       setText('h3', entry.title || p.title, node); setText('.featured-copy>p', entry.description || p.description, node);
       const kicker = $('.featured-kicker', node); if (kicker) kicker.replaceChildren(el('span', '', String(index + 1).padStart(2, '0')), document.createTextNode(' ' + ({ robotics: 'ROBOTICS & AUTONOMOUS SYSTEMS', software: 'SOFTWARE, AI & DATA', embedded: 'EMBEDDED & HARDWARE ENGINEERING' } as Record<string, string>)[p.category]));
       const tags = $('.tech-tags', node); if (tags) tags.replaceChildren(...p.technologies.map((t: string) => el('li', '', t)));
-      const source = entry.cover || p.cover; const media = $('.featured-media', node); if (media && source) { const image = el('img'); image.src = safeHref(source); image.alt = p.coverAlt || p.title; image.style.cssText = 'width:100%;height:100%;object-fit:cover'; media.replaceChildren(image); }
+      const source = entry.cover || p.cover; const media = $('.featured-media', node); if (media && source) { const image = el('img'); image.src = imageUrl(source, base); image.alt = p.coverAlt || p.title; image.style.cssText = 'width:100%;height:100%;object-fit:cover'; media.replaceChildren(image); }
       return node;
     }));
   }
@@ -437,17 +456,19 @@ function previewSpotlight(spotlight: RecordData) {
   root.dispatchEvent(new Event('jaja:spotlight-reset')); delete root.dataset.cinematicReady;
   setText('.cinematic-eyebrow', spotlight.eyebrow); setText('#cinematic-title', spotlight.title); setText('.cinematic-introduction', spotlight.description); setText('.cinematic-badge', spotlight.badge);
   stage.querySelectorAll('[data-cinematic-slide]').forEach(s => s.remove()); const progress = $('.cinematic-progress', stage); progress?.replaceChildren();
+  const actions = $('.cinematic-actions', stage); actions?.replaceChildren();
   const entries = spotlight.slides.filter((s: RecordData) => s.visible && catalog.some(p => p.id === s.projectId && !p.draft));
   entries.forEach((entry: RecordData, index: number) => {
     const project = catalog.find(p => p.id === entry.projectId)!; const node = templates.slide!.cloneNode(true) as HTMLElement;
     node.hidden = index !== 0; node.id = `cinematic-slide-${index + 1}`; node.classList.remove('is-playing'); const subtitle = entry.subtitle || project.title;
     node.setAttribute('aria-label', `${index + 1} of ${entries.length}: ${subtitle}`); setText('.cinematic-category', entry.category, node); setText('h3', entry.headline, node); setText('.cinematic-subtitle', subtitle, node); setText('.cinematic-focus', entry.focus, node);
-    const link = $<HTMLAnchorElement>('.cinematic-link', node); if (link) link.href = assetUrl(`/${project.id}/`, base);
+    const link = el('a', 'cinematic-link', 'Explore Project '); link.href = assetUrl(`/${project.id}/`, base); link.dataset.cinematicExplore = ''; link.hidden = index !== 0;
+    const arrow = el('span', '', '↗'); arrow.setAttribute('aria-hidden', 'true'); link.append(arrow); actions?.append(link);
     const media = $('.cinematic-media', node)!; media.replaceChildren();
     const images = [{ url: entry.mediaType === 'image' ? entry.mediaUrl : project.cover, alt: project.coverAlt }, ...(project.gallery || [])].filter(i => i.url && safeUrl(i.url, { media: true }));
-    images.forEach((item: RecordData, imageIndex: number) => { const image = el('img', 'cinematic-media-image' + (imageIndex === 0 ? ' is-current' : '')); image.dataset.cinematicImage = ''; image.dataset.cinematicSrc = assetUrl(item.url, base); if (!imageIndex) image.src = image.dataset.cinematicSrc; image.alt = item.alt; media.append(image); });
+    images.forEach((item: RecordData, imageIndex: number) => { const image = el('img', 'cinematic-media-image' + (imageIndex === 0 ? ' is-current' : '')); image.dataset.cinematicImage = ''; image.dataset.cinematicSrc = imageUrl(item.url, base); if (!imageIndex) image.src = image.dataset.cinematicSrc; image.alt = item.alt; media.append(image); });
     if (entry.mediaType === 'youtube') { const url = youtubeEmbed(entry.mediaUrl); if (url) { const iframe = el('iframe', 'cinematic-youtube'); iframe.dataset.cinematicYoutube = url; iframe.title = subtitle + ' — video'; iframe.allow = 'autoplay; encrypted-media; picture-in-picture'; iframe.referrerPolicy = 'strict-origin-when-cross-origin'; iframe.tabIndex = -1; iframe.setAttribute('aria-hidden', 'true'); media.append(iframe); } }
-    if (entry.mediaType === 'video' && safeUrl(entry.mediaUrl, { media: true }) && !entry.mediaUrl.startsWith('https:')) { const video = el('video'); video.dataset.cinematicVideo = ''; video.autoplay = true; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'none'; if (images[0]) video.poster = assetUrl(images[0].url, base); const source = el('source'); source.dataset.cinematicSrc = assetUrl(entry.mediaUrl, base); source.type = entry.mediaUrl.endsWith('.webm') ? 'video/webm' : 'video/mp4'; video.append(source); media.append(video); }
+    if (entry.mediaType === 'video' && safeUrl(entry.mediaUrl, { media: true }) && !entry.mediaUrl.startsWith('https:')) { const video = el('video'); video.dataset.cinematicVideo = ''; video.autoplay = true; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'none'; if (images[0]) video.poster = imageUrl(images[0].url, base); const source = el('source'); source.dataset.cinematicSrc = assetUrl(entry.mediaUrl, base); source.type = entry.mediaUrl.endsWith('.webm') ? 'video/webm' : 'video/mp4'; video.append(source); media.append(video); }
     const note = $('[data-cinematic-media-note]', node); if (note) note.hidden = !!images.length;
     stage.insertBefore(node, $('.cinematic-navigation', stage));
     const dot = el('button', 'cinematic-progress-button'); dot.type = 'button'; dot.dataset.cinematicDot = ''; dot.setAttribute('aria-label', `Show project ${index + 1}: ${subtitle}`); dot.setAttribute('aria-controls', node.id); dot.append(el('span')); progress?.append(dot);

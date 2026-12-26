@@ -1,5 +1,5 @@
 ---
-import { getAssetUrl } from '../config';
+import { imageUrl } from '../editor/model.mjs';
 import ProjectVisual from './ProjectVisual.astro';
 interface Props {
   src: string; alt: string; title: string; category?: string; position?: string;
@@ -8,7 +8,7 @@ interface Props {
 const { src, alt, title, category, position = 'center', variant, eager = false, width = 800, height = 500 } = Astro.props;
 ---
 <div class="project-image" data-project-image>
-  <img class={Astro.props.class} src={getAssetUrl(src)} alt={alt} style={{ objectPosition: position }} width={width} height={height} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} referrerpolicy="no-referrer" />
+  <img class={Astro.props.class} src={imageUrl(src, import.meta.env.BASE_URL)} alt={alt} style={{ objectPosition: position }} width={width} height={height} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} referrerpolicy="no-referrer" />
   <div class="project-image-fallback" hidden>
     <ProjectVisual title={title} category={category} variant={variant} notice="Source image unavailable · concept illustration" />
   </div>

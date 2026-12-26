@@ -10,6 +10,7 @@ export function safeUrl(value: unknown, options?: { media?: boolean; empty?: boo
 export function youtubeEmbed(value?: string): string | null;
 export function escapeHtml(value?: unknown): string;
 export function assetUrl(value: string, base?: string): string;
+export function imageUrl(value: string | null | undefined, base?: string): string;
 export function richText(markdown?: string, base?: string): string;
 export function renderBlock(block: Block, base?: string): string;
 export function renderSections(sections: Section[], base?: string): string;

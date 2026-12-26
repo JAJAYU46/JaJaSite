@@ -1,5 +1,6 @@
 ---
 import { SITE_CONFIG, getAssetUrl } from '../config';
+import { imageUrl } from '../editor/model.mjs';
 
 
 interface Props {
@@ -24,7 +25,7 @@ const {
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site || Astro.url);
 const displayTitle = title === SITE_CONFIG.title ? title : `${title} - ${SITE_CONFIG.title}`;
-const ogImage = image ? getAssetUrl(image) : getAssetUrl(SITE_CONFIG.cover);
+const ogImage = imageUrl(image || SITE_CONFIG.cover, import.meta.env.BASE_URL);
 const absoluteOgImageUrl = new URL(ogImage, Astro.site || Astro.url).toString();
 
 // Format dates
@@ -44,7 +45,7 @@ const isoDate = articleDate ? new Date(articleDate).toISOString() : undefined;
 
 <!-- LCP Image Preloads -->
 {type === 'article' && image && (
-  <link rel="preload" as="image" href={getAssetUrl(image)} fetchpriority="high" />
+  <link rel="preload" as="image" href={imageUrl(image, import.meta.env.BASE_URL)} fetchpriority="high" />
 )}
 {type === 'website' && SITE_CONFIG.cover && (
   <link rel="preload" as="image" href={getAssetUrl(SITE_CONFIG.cover)} fetchpriority="high" />

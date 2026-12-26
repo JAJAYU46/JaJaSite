@@ -37,6 +37,26 @@ export function assetUrl(value, base = '/JaJaSite/') {
   const prefix = base.replace(/\/$/, '') + '/';
   return value.startsWith(prefix) ? value : prefix + value.replace(/^\//, '');
 }
+// Resolve image display URLs only. Keep source content and resource links intact.
+export function imageUrl(value, base = '/JaJaSite/') {
+  const source = typeof value === 'string' ? value.trim() : '';
+  if (!source || !safeUrl(source, { media: true, empty: false })) return '';
+  try {
+    const url = new URL(source);
+    if (url.hostname === 'drive.google.com' && url.pathname !== '/thumbnail') {
+      const file = /^\/file\/d\/([\w-]+)(?:\/|$)/.exec(url.pathname)?.[1];
+      const id = file || (/^\/(open|uc)\/?$/.test(url.pathname) ? url.searchParams.get('id') : null);
+      if (id && /^[\w-]{1,200}$/.test(id)) {
+        const thumbnail = new URL('https://drive.google.com/thumbnail');
+        thumbnail.searchParams.set('id', id);
+        const key = url.searchParams.get('resourcekey');
+        if (key) thumbnail.searchParams.set('resourcekey', key);
+        return thumbnail.href;
+      }
+    }
+  } catch { /* Local image paths are resolved against Astro's base below. */ }
+  return assetUrl(source, base);
+}
 // A deliberately small Markdown dialect. Raw HTML is always text, never executable.
 function inline(text, base) {
   const tokens = [];
@@ -44,7 +64,7 @@ function inline(text, base) {
   let s = text.replace(/`([^`\n]+)`/g, (_, code) => token(`<code>${escapeHtml(code)}</code>`));
   s = s.replace(/(!?)\[([^\]\n]*)\]\(([^\s)]+)\)/g, (all, image, label, url) => {
     if (!safeUrl(url, { media: !!image, empty: false })) return all;
-    const href = escapeHtml(assetUrl(url, base));
+    const href = escapeHtml(image ? imageUrl(url, base) : assetUrl(url, base));
     return token(image ? `<img src="${href}" alt="${escapeHtml(label)}" loading="lazy">` : `<a href="${href}"${url.startsWith('https:') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(label)}</a>`);
   });
   s = escapeHtml(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_([^_\n]+)_/g, '<em>$1</em>');
@@ -75,7 +95,7 @@ export function richText(markdown = '', base = '/JaJaSite/') {
 }
 export function renderBlock(block, base = '/JaJaSite/') {
   const e = escapeHtml, b = block;
-  const image = item => item.src ? `<figure><img src="${e(assetUrl(item.src, base))}" alt="${e(item.alt)}" loading="lazy" style="object-position:${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 50)}%">${item.caption ? `<figcaption>${e(item.caption)}</figcaption>` : ''}</figure>` : '';
+  const image = item => item.src ? `<figure><img src="${e(imageUrl(item.src, base))}" alt="${e(item.alt)}" loading="lazy" referrerpolicy="no-referrer" style="object-position:${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 50)}%">${item.caption ? `<figcaption>${e(item.caption)}</figcaption>` : ''}</figure>` : '';
   let body = '';
   if (b.type === 'paragraph') body = richText(b.text, base);
   if (b.type === 'heading') body = `<h${b.level || 3}>${e(b.text)}</h${b.level || 3}>`;

@@ -14,6 +14,7 @@ import { getAssetUrl } from '../config';
 import { portfolio, sortProjects } from '../data/portfolio';
 import { youtubeEmbed } from '../utils/youtube';
 import home from '../data/home.json';
+import { imageUrl } from '../editor/model.mjs';
 export function getStaticPaths() { return [{ params: {page: undefined} }]; }
 const projects = (await getCollection('posts', ({data}) => !data.draft && !!data.projectCategory)).sort(sortProjects);
 const featured = home.featured.projects.filter(entry => entry.visible).flatMap(entry => {
@@ -43,7 +44,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     ...project.data.gallery.map(image => ({ url: image.url, alt: image.alt })),
   ];
   const images = imageSources.flatMap(image => {
-    const src = spotlightMedia(image.url);
+    const src = spotlightMedia(imageUrl(image.url, import.meta.env.BASE_URL));
     return src ? [{ src, alt: image.alt }] : [];
   }).filter((image, index, all) => all.findIndex(other => other.src === image.src) === index);
   return {
@@ -84,7 +85,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
         <div class="hero-portrait">
           <div class="portrait-frame">
             <img
-              src={getAssetUrl(home.hero.portrait)}
+              src={imageUrl(home.hero.portrait, import.meta.env.BASE_URL)}
               style={{ objectPosition: `${home.hero.focalX}% ${home.hero.focalY}%` }}
               alt={home.hero.portraitAlt}
             />
@@ -127,16 +128,18 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
                 <h3>{project.headline}</h3>
                 <p class="cinematic-subtitle">{project.subtitle}</p>
                 <p class="cinematic-focus">{project.focus}</p>
-                <div class="cinematic-actions">
-                  <a href={project.link} class="cinematic-link">Explore Project <span aria-hidden="true">↗</span></a>
-                </div>
               </div>
             </article>
           ))}
 
           <div class="cinematic-navigation" hidden={!spotlightProjects.length}>
-            <div class="cinematic-progress" aria-label="Choose a project">
-              {spotlightProjects.map((project, index) => <button type="button" class:list={['cinematic-progress-button', { 'is-active': index === 0 }]} data-cinematic-dot aria-label={`Show project ${index + 1}: ${project.subtitle}`} aria-controls={`cinematic-slide-${index + 1}`} aria-current={index === 0 ? 'true' : undefined}><span></span></button>)}
+            <div class="cinematic-navigation-left">
+              <div class="cinematic-actions">
+                {spotlightProjects.map((project, index) => <a href={project.link} class="cinematic-link" data-cinematic-explore hidden={index !== 0}>Explore Project <span aria-hidden="true">↗</span></a>)}
+              </div>
+              <div class="cinematic-progress" aria-label="Choose a project">
+                {spotlightProjects.map((project, index) => <button type="button" class:list={['cinematic-progress-button', { 'is-active': index === 0 }]} data-cinematic-dot aria-label={`Show project ${index + 1}: ${project.subtitle}`} aria-controls={`cinematic-slide-${index + 1}`} aria-current={index === 0 ? 'true' : undefined}><span></span></button>)}
+              </div>
             </div>
             <div class="cinematic-navigation-right">
               <button type="button" class="cinematic-media-control" data-cinematic-play hidden aria-label="Pause background media"><span data-cinematic-play-label>Pause</span></button>
@@ -266,6 +269,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     const slides = Array.from(root.querySelectorAll<HTMLElement>('[data-cinematic-slide]'));
     if (!slides.length) return;
     const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-cinematic-dot]'));
+    const exploreLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('[data-cinematic-explore]'));
     const counter = root.querySelector<HTMLElement>('[data-cinematic-current]');
     const status = root.querySelector<HTMLElement>('[data-cinematic-status]');
     const playButton = root.querySelector<HTMLButtonElement>('[data-cinematic-play]');
@@ -406,6 +410,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       }
       active = next;
       slides.forEach((slide, i) => { slide.hidden = i !== active; });
+      exploreLinks.forEach((link, i) => { link.hidden = i !== active; });
       dots.forEach((dot, i) => {
         dot.classList.toggle('is-active', i === active);
         if (i === active) dot.setAttribute('aria-current', 'true');

@@ -7,7 +7,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createStorage, splitMarkdown, importSections } from './storage.mjs';
 import { localEditorPlugin } from './server.mjs';
-import { validateSections, validateHome, renderSections, richText, newBlock, youtubeEmbed, safeUrl } from '../../src/editor/model.mjs';
+import { validateSections, validateHome, renderSections, richText, newBlock, youtubeEmbed, safeUrl, imageUrl } from '../../src/editor/model.mjs';
 
 const root = resolve('.astro/editor-tests', randomUUID());
 await mkdir(root, { recursive: true });
@@ -24,6 +24,26 @@ test('safe YouTube variants, URL restrictions, and nonexecuting rich text', () =
   assert.equal(youtubeEmbed('https://youtube.com.evil.test/watch?v=FapvpN5wpkc'), null);
   const rendered = richText('<script>alert(1)</script> **bold** *italic* [bad](javascript:alert(1))\n\n- One\n- Two\n\n1. Number');
   assert(!rendered.includes('<script>')); assert(rendered.includes('<strong>bold</strong>')); assert(rendered.includes('<em>italic</em>')); assert(!rendered.includes('href="javascript:')); assert(rendered.includes('<ul>')); assert(rendered.includes('<ol>'));
+});
+test('Drive image-sharing links resolve only for display and retain original content URLs', async () => {
+  const id = '13crIqDnknShLcWaorVXfxRoiGhUkQlqX';
+  const share = `https://drive.google.com/file/d/${id}/view?usp=drive_link`;
+  const thumbnail = `https://drive.google.com/thumbnail?id=${id}`;
+  assert.equal(imageUrl(share), thumbnail);
+  assert.equal(imageUrl(`https://drive.google.com/open?id=${id}`), thumbnail);
+  assert.equal(imageUrl(`https://drive.google.com/uc?export=view&id=${id}`), thumbnail);
+  assert.equal(imageUrl(`${share}&resourcekey=test-key`), `${thumbnail}&resourcekey=test-key`);
+  assert.equal(imageUrl(thumbnail + '&sz=w1200'), thumbnail + '&sz=w1200');
+  assert.equal(imageUrl('uploads/image.png', '/custom/'), '/custom/uploads/image.png');
+  assert.equal(imageUrl('https://example.com/image.png'), 'https://example.com/image.png');
+  assert.equal(imageUrl('javascript:alert(1)'), '');
+  assert.equal(imageUrl(`https://drive.google.com.evil.test/file/d/${id}/view`), `https://drive.google.com.evil.test/file/d/${id}/view`);
+  const block = { ...newBlock('image', randomUUID()), src: share, alt: 'Navigation project' };
+  assert(renderSections([{ id: randomUUID(), title: 'Images', visible: true, blocks: [block] }]).includes(`src="${thumbnail}"`));
+  assert(richText(`[Original resource](${share})`).includes(`href="${share}"`), 'Ordinary resource links are never rewritten.');
+  const doc = await store.create({ id: 'qa-drive-sharing-image', metadata: { ...metadata, cover: share }, sections: [{ id: randomUUID(), title: 'Images', visible: true, blocks: [block] }] });
+  const saved = await createStorage(root).load('project', doc.id);
+  assert.equal(saved.metadata.cover, share); assert.equal(saved.sections[0].blocks[0].src, share);
 });
 test('all 17 project migrations preserve original bodies, stable IDs, and technical material', async () => {
   const list = await store.projects(); assert(list.length >= 17);
@@ -59,6 +79,10 @@ test('homepage Hero, Spotlight, timeline, Featured, and About save with version 
   home.content.timeline.unshift({ id: randomUUID(), date: 'QA', title: 'QA experience', detail: 'Test', icon: 'research', visible: true }); home.content.featured.projects.reverse();
   await store.save(home); const again = await createStorage(root).load('home');
   assert.equal(again.content.hero.description, 'QA hero description'); assert.equal(again.content.hero.portrait, 'uploads/test.png'); assert.equal(again.content.timeline[0].date, 'QA'); assert.equal(again.content.spotlight.slides[0].headline, 'QA Spotlight');
+  const imageUrl = 'https://drive.google.com/thumbnail?id=1ondk1BARA9rqjXV9rQWgMWPY80q7iw43';
+  again.content.spotlight.slides[0].mediaType = 'image'; again.content.spotlight.slides[0].mediaUrl = imageUrl;
+  await store.save(again);
+  assert.equal((await createStorage(root).load('home')).content.spotlight.slides[0].mediaUrl, imageUrl, 'External image URL is preserved on disk across reloads.');
   const about = await store.load('about'); about.title = 'QA About'; about.sections[0].blocks[0].text += '\n\nQA About addition'; await store.save(about);
   assert.equal((await store.load('about')).title, 'QA About');
 });
