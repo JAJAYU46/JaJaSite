@@ -10,7 +10,14 @@
     "portraitCaption": "CHIA-JUNG YU / ROBOTICS ENGINEER",
     "focalX": 50,
     "focalY": 28,
-    "buttons": []
+    "buttons": [],
+    "background": {
+      "type": "image",
+      "image": "assets/images/summit.jpg",
+      "color": "#eaf2f5",
+      "imageOpacity": 60,
+      "overlayOpacity": 100
+    }
   },
   "spotlight": {
     "eyebrow": "JAJA / ENGINEERING PORTFOLIO",
@@ -33,12 +40,14 @@
         "id": "spotlight-2",
         "projectId": "fast-livo2-slam-global-relocalization",
         "category": "SLAM / GLOBAL RELOCALIZATION",
-        "headline": "Mapping the world. Finding our way back.",
+        "headline": "LIVO-based SLAM & Relocalization System",
         "focus": "Loop closure · Map-based relocalization · System integration",
         "subtitle": "",
-        "mediaType": "project",
-        "mediaUrl": "",
-        "visible": true
+        "mediaType": "youtube",
+        "mediaUrl": "https://youtu.be/6IRhM7jnC5A?si=zpMp87LYc4GMfQM-",
+        "visible": true,
+        "poster": "uploads/879fe557-d815-406c-97c1-252fccf787db.jpg",
+        "toolbarTitle": ""
       },
       {
         "id": "spotlight-3",
@@ -51,7 +60,8 @@
         "mediaUrl": "",
         "visible": true
       }
-    ]
+    ],
+    "captionDelay": 1
   },
   "timelineTitle": "Education & Key Experience",
   "timeline": [

@@ -1,7 +1,7 @@
 import './editor.css';
 import '../styles/content-blocks.css';
-//import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
-import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+//import { assetUrl, imageUrl, resolveHeroBackground, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+import { assetUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
 import type { Section, Block } from './model.mjs';
 
 // Generic form records are validated again by the shared model and the server.
@@ -149,6 +149,7 @@ function addPencils() {
   if (draft.kind === 'home') {
     for (const selector of ['.hero-copy .eyebrow', '.hero-copy h1', '.hero-description', '.portrait-caption', '.hero-actions']) pencil($(selector), 'Hero', () => showPanelFor('hero'));
     pencil($('.portrait-frame')?.parentElement || null, 'Portrait', () => showPanelFor('hero'));
+    pencil($('.hero'), 'Hero background', () => { showPanelFor('hero'); const field = $<HTMLElement>('[aria-label="Background type"]', panel || document); field?.focus(); field?.scrollIntoView({ block: 'center' }); });
     pencil($('.cinematic-heading'), 'Spotlight', () => showPanelFor('spotlight'));
     pencil($('#journey-title'), 'Education timeline', () => showPanelFor('timeline'));
     pencil($('#featured-title'), 'Featured projects', () => showPanelFor('featured'));
@@ -326,6 +327,36 @@ function metadataFields(parent: HTMLElement, metadata: RecordData, creating = fa
 //   });
 //   box.append(button('+ Hero Button', () => { hero.buttons.push({ id: uid(), label: 'View Project', url: '/projects/', visible: true }); changed('hero'); renderPanel(); }));
 // }
+function heroBackgroundFields(box: HTMLElement, hero: RecordData) {
+  box.append(el('h3', '', 'Hero background'));
+  const background = hero.background || { type: 'default', image: '', color: '#eaf2f5' };
+  inputField(box, 'Background type', background.type, value => {
+    if (value === 'color' && !/^#[0-9a-f]{6}$/i.test(background.color || '')) background.color = '#eaf2f5';
+    if (value === 'image' && typeof background.image !== 'string') background.image = '';
+    background.type = value; hero.background = background; changed('hero'); renderPanel();
+  }, 'select', [{ value: 'default', label: 'Default — original gradient' }, { value: 'image', label: 'Image' }, { value: 'color', label: 'Color' }]);
+  box.append(el('p', '', 'Default always restores the original site colors. It never uses your custom image or color.'));
+  if (background.type === 'image') {
+    const set = (value: string) => { background.image = value.trim(); hero.background = background; changed('hero'); };
+    const source = inputField(box, 'Background image URL / local path', background.image || '', set);
+    source.setAttribute('placeholder', 'https://… or a public Google Drive sharing link'); source.setAttribute('inputmode', 'url');
+    const choose = (value: string) => { source.value = value; set(value); };
+    box.append(button('Choose background image', () => mediaPicker('image', choose)), button('Upload background image', () => uploadImage(choose)));
+    const opacitySlider = (label: string, key: string) => {
+      const value = background[key] ?? 100;
+      const readout = el('output', '', `${value}%`);
+      const slider = inputField(box, label, value, next => { background[key] = next; hero.background = background; readout.textContent = `${next}%`; changed('hero'); }, 'range');
+      slider.parentElement?.append(readout);
+    };
+    opacitySlider('Background image opacity', 'imageOpacity');
+    opacitySlider('White overlay strength', 'overlayOpacity');
+    box.append(el('p', '', 'For the original image colors, keep image opacity at 100% and lower the white overlay to 0%. These settings affect Image mode only.'));
+    box.append(button('Show original image colors', () => { background.imageOpacity = 100; background.overlayOpacity = 0; hero.background = background; changed('hero'); renderPanel(); }));
+    box.append(el('p', '', 'Paste an image URL, choose existing media, or upload. An empty or unavailable image falls back to Default.'));
+  }
+  if (background.type === 'color') inputField(box, 'Background color', background.color || '#eaf2f5', value => { background.color = value; hero.background = background; changed('hero'); }, 'color');
+  if (background.type !== 'default') box.append(button('Restore Default background', () => { background.type = 'default'; hero.background = background; changed('hero'); renderPanel(); }));
+}
 function heroPanel(box: HTMLElement) {
   const hero = draft!.content!.hero;
 
@@ -348,14 +379,19 @@ function heroPanel(box: HTMLElement) {
   });
 
   imageFields(box, hero, 'portrait', 'portraitAlt');
+  heroBackgroundFields(box, hero);
 }
   function spotlightPanel(box: HTMLElement) {
   const spotlight = draft!.content!.spotlight;
   for (const key of ['eyebrow', 'title', 'description', 'badge']) inputField(box, `Spotlight ${key}`, spotlight[key], value => { spotlight[key] = value; changed('spotlight'); });
+  const delayField = inputField(box, 'Video caption duration after arrow navigation (seconds)', spotlight.captionDelay ?? 3, value => { spotlight.captionDelay = value; changed('spotlight'); rootSpotlightDelay(); }, 'number');
+  delayField.setAttribute('min', '0'); delayField.setAttribute('max', '60'); delayField.setAttribute('step', '0.5');
+  function rootSpotlightDelay() { $('.cinematic-spotlight')?.dispatchEvent(new Event('jaja:spotlight-delay')); }
   spotlight.slides.forEach((slide: RecordData, index: number) => {
     const row = sortedRow(box, spotlight.slides, index, slide.headline || 'Spotlight slide', { hide: true, duplicate: true });
     inputField(row, 'Linked project', slide.projectId, value => { slide.projectId = value; changed('spotlight'); }, 'select', catalog.map(p => ({ value: p.id, label: p.title })));
     for (const key of ['headline', 'subtitle', 'category', 'focus']) inputField(row, `Slide ${key}`, slide[key], value => { slide[key] = value; changed('spotlight'); });
+    inputField(row, 'Toolbar project title (optional)', slide.toolbarTitle || '', value => { slide.toolbarTitle = value; changed('spotlight'); });
     inputField(row, 'Media type', slide.mediaType, value => { slide.mediaType = value; slide.mediaUrl = ''; changed('spotlight'); renderPanel(); }, 'select', [{ value: 'project', label: 'Existing project image/gallery' }, { value: 'image', label: 'Image' }, { value: 'video', label: 'Existing local video' }, { value: 'youtube', label: 'YouTube' }]);
     if (slide.mediaType !== 'project') {
       const imageMode = slide.mediaType === 'image';
@@ -381,6 +417,12 @@ function heroPanel(box: HTMLElement) {
       if (slide.mediaType !== 'youtube') row.append(button('Choose existing media', () => mediaPicker(slide.mediaType === 'video' ? 'video' : 'image', set)));
       if (slide.mediaType === 'image') row.append(button('Upload slide image', () => uploadImage(set)));
       if (imageMode) { row.append(el('p', '', 'External image links are saved as URLs without downloading. Public Google Drive file-sharing links are converted automatically for display; the original link is preserved.')); row.append(preview); updateImagePreview(); }
+    }
+    if (slide.mediaType === 'video' || slide.mediaType === 'youtube') {
+      const field = inputField(row, 'Video thumbnail URL / local path (optional)', slide.poster || '', value => { slide.poster = value.trim(); changed('spotlight'); });
+      const setPoster = (url: string) => { slide.poster = url; field.value = url; changed('spotlight'); };
+      row.append(button('Choose video thumbnail', () => mediaPicker('image', setPoster)), button('Upload video thumbnail', () => uploadImage(setPoster)), button('Use project cover', () => setPoster('')));
+      row.append(el('p', '', 'Shown before playback starts. Autoplay remains enabled; leave blank to use the project cover.'));
     }
   });
   box.append(button('+ Spotlight Slide', () => { if (!catalog.length) return; spotlight.slides.push({ id: uid(), projectId: catalog[0].id, headline: catalog[0].title, subtitle: '', category: '', focus: '', mediaType: 'project', mediaUrl: '', visible: true }); changed('spotlight'); renderPanel(); }));
@@ -451,7 +493,15 @@ function applyPreview(part = '') {
   const home = draft.content!;
   if (!part || part === 'hero') {
     const hero = home.hero; setText('.hero-copy .eyebrow', hero.eyebrow); const title = $('.hero-copy h1'); if (title) title.replaceChildren(document.createTextNode(hero.headline + ' '), el('span', '', hero.name));
-    //setText('.hero-description', hero.description); setText('.portrait-caption', hero.portraitCaption);
+    const background = resolveHeroBackground(hero, base); const region = $('.hero'); const layer = $('.hero-custom-background'); const backgroundImage = $<HTMLImageElement>('[data-hero-background-image]');
+    if (region) { region.dataset.heroBackground = background.type; if (background.type === 'color') region.style.setProperty('--hero-background-color', background.color); else region.style.removeProperty('--hero-background-color'); }
+    if (region) {
+      if (background.type === 'image') { region.style.setProperty('--hero-image-opacity', String(background.imageOpacity ?? 1)); region.style.setProperty('--hero-overlay-opacity', String(background.overlayOpacity ?? 1)); }
+      else { region.style.removeProperty('--hero-image-opacity'); region.style.removeProperty('--hero-overlay-opacity'); }
+    }
+    if (layer) layer.hidden = background.type !== 'image';
+    if (backgroundImage) { if (background.image) { if (backgroundImage.getAttribute('src') !== background.image) backgroundImage.src = background.image; } else backgroundImage.removeAttribute('src'); }
+    //const description = $('.hero-description'); if (description) description.innerHTML = richText(hero.description, base); setText('.portrait-caption', hero.portraitCaption);
     const description = $('.hero-description');
     if (description) {description.innerHTML = richText(hero.description, base);}
     setText('.portrait-caption', hero.portraitCaption);
@@ -481,20 +531,47 @@ function applyPreview(part = '') {
 }
 function previewSpotlight(spotlight: RecordData) {
   const root = $('.cinematic-spotlight'), stage = $('.cinematic-stage'); if (!root || !stage || !templates.slide) return;
-  root.dispatchEvent(new Event('jaja:spotlight-reset')); delete root.dataset.cinematicReady;
+  root.dataset.cinematicCaptionDelay = String(spotlight.captionDelay ?? 3);
   setText('.cinematic-eyebrow', spotlight.eyebrow); setText('#cinematic-title', spotlight.title); setText('.cinematic-introduction', spotlight.description); setText('.cinematic-badge', spotlight.badge);
+  const entries = spotlight.slides.filter((s: RecordData) => s.visible && catalog.some(p => p.id === s.projectId && !p.draft));
+  const nodes = Array.from(stage.querySelectorAll<HTMLElement>('[data-cinematic-slide]'));
+  const previousIndex = Math.max(0, nodes.findIndex(node => !node.hidden));
+  const initialIndex = spotlightPreviewIndex(entries, nodes[previousIndex]?.dataset.cinematicEntry, previousIndex);
+  const updateCopy = (node: HTMLElement, entry: RecordData, index: number) => {
+    const project = catalog.find(p => p.id === entry.projectId)!;
+    const subtitle = entry.subtitle || project.title;
+    node.setAttribute('aria-label', `${index + 1} of ${entries.length}: ${subtitle}`);
+    setText('.cinematic-category', entry.category, node); setText('h3', entry.headline, node); setText('.cinematic-subtitle', subtitle, node); setText('.cinematic-focus', entry.focus, node);
+    const iframe = node.querySelector('iframe'); if (iframe) iframe.title = subtitle + ' — video';
+    const toolbarTitle = stage.querySelectorAll<HTMLElement>('[data-cinematic-toolbar-title]')[index];
+    if (toolbarTitle) toolbarTitle.textContent = entry.toolbarTitle || project.title;
+    return subtitle;
+  };
+  // Copy edits must leave the live player, selected slide, and its timers intact.
+  if (nodes.length === entries.length && nodes.every((node, index) => node.dataset.cinematicEntry === entries[index].id && node.dataset.cinematicPreviewMedia === spotlightMediaSignature(entries[index], catalog.find(p => p.id === entries[index].projectId)!))) {
+    const dots = stage.querySelectorAll('[data-cinematic-dot]');
+    entries.forEach((entry: RecordData, index: number) => {
+      const subtitle = updateCopy(nodes[index], entry, index);
+      dots[index]?.setAttribute('aria-label', `Show project ${index + 1}: ${subtitle}`);
+    });
+    return;
+  }
+  root.dispatchEvent(new Event('jaja:spotlight-reset')); delete root.dataset.cinematicReady;
+  root.dataset.cinematicStartIndex = String(initialIndex);
   stage.querySelectorAll('[data-cinematic-slide]').forEach(s => s.remove()); const progress = $('.cinematic-progress', stage); progress?.replaceChildren();
   const actions = $('.cinematic-actions', stage); actions?.replaceChildren();
-  const entries = spotlight.slides.filter((s: RecordData) => s.visible && catalog.some(p => p.id === s.projectId && !p.draft));
   entries.forEach((entry: RecordData, index: number) => {
     const project = catalog.find(p => p.id === entry.projectId)!; const node = templates.slide!.cloneNode(true) as HTMLElement;
-    node.hidden = index !== 0; node.id = `cinematic-slide-${index + 1}`; node.classList.remove('is-playing'); const subtitle = entry.subtitle || project.title;
-    node.setAttribute('aria-label', `${index + 1} of ${entries.length}: ${subtitle}`); setText('.cinematic-category', entry.category, node); setText('h3', entry.headline, node); setText('.cinematic-subtitle', subtitle, node); setText('.cinematic-focus', entry.focus, node);
-    const link = el('a', 'cinematic-link', 'Explore Project '); link.href = assetUrl(`/${project.id}/`, base); link.dataset.cinematicExplore = ''; link.hidden = index !== 0;
+    node.hidden = index !== initialIndex; node.id = `cinematic-slide-${index + 1}`; node.classList.remove('is-playing');
+    node.dataset.cinematicEntry = entry.id; node.dataset.cinematicPreviewMedia = spotlightMediaSignature(entry, project);
+    const subtitle = updateCopy(node, entry, index);
+    const link = el('a', 'cinematic-link', 'Explore Project '); link.href = assetUrl(`/${project.id}/`, base); link.dataset.cinematicExplore = ''; link.hidden = index !== initialIndex;
     const arrow = el('span', '', '↗'); arrow.setAttribute('aria-hidden', 'true'); link.append(arrow); actions?.append(link);
+    const toolbarTitle = el('span', 'cinematic-toolbar-title', entry.toolbarTitle || project.title); toolbarTitle.dataset.cinematicToolbarTitle = ''; toolbarTitle.hidden = index !== initialIndex; actions?.append(toolbarTitle);
     const media = $('.cinematic-media', node)!; media.replaceChildren();
-    const images = [{ url: entry.mediaType === 'image' ? entry.mediaUrl : project.cover, alt: project.coverAlt }, ...(project.gallery || [])].filter(i => i.url && safeUrl(i.url, { media: true }));
-    images.forEach((item: RecordData, imageIndex: number) => { const image = el('img', 'cinematic-media-image' + (imageIndex === 0 ? ' is-current' : '')); image.dataset.cinematicImage = ''; image.dataset.cinematicSrc = imageUrl(item.url, base); if (!imageIndex) image.src = image.dataset.cinematicSrc; image.alt = item.alt; media.append(image); });
+    media.style.setProperty('--cinematic-position', project.coverPosition || 'center');
+    const images = [{ url: entry.mediaType === 'image' ? entry.mediaUrl : ((entry.mediaType === 'video' || entry.mediaType === 'youtube') && entry.poster) || project.cover, alt: project.coverAlt }, ...(project.gallery || [])].filter(i => i.url && safeUrl(i.url, { media: true }));
+    images.forEach((item: RecordData, imageIndex: number) => { const image = el('img', 'cinematic-media-image' + (imageIndex === 0 ? ' is-current' : '') + (imageIndex === 0 && entry.poster && ['video', 'youtube'].includes(entry.mediaType) ? ' cinematic-video-poster' : '')); image.dataset.cinematicImage = ''; image.dataset.cinematicSrc = imageUrl(item.url, base); if (!imageIndex) image.src = image.dataset.cinematicSrc; image.alt = item.alt; media.append(image); });
     if (entry.mediaType === 'youtube') { const url = youtubeEmbed(entry.mediaUrl); if (url) { const iframe = el('iframe', 'cinematic-youtube'); iframe.dataset.cinematicYoutube = url; iframe.title = subtitle + ' — video'; iframe.allow = 'autoplay; encrypted-media; picture-in-picture'; iframe.referrerPolicy = 'strict-origin-when-cross-origin'; iframe.tabIndex = -1; iframe.setAttribute('aria-hidden', 'true'); media.append(iframe); } }
     if (entry.mediaType === 'video' && safeUrl(entry.mediaUrl, { media: true }) && !entry.mediaUrl.startsWith('https:')) { const video = el('video'); video.dataset.cinematicVideo = ''; video.autoplay = true; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'none'; if (images[0]) video.poster = imageUrl(images[0].url, base); const source = el('source'); source.dataset.cinematicSrc = assetUrl(entry.mediaUrl, base); source.type = entry.mediaUrl.endsWith('.webm') ? 'video/webm' : 'video/mp4'; video.append(source); media.append(video); }
     const note = $('[data-cinematic-media-note]', node); if (note) note.hidden = !!images.length;
@@ -502,8 +579,8 @@ function previewSpotlight(spotlight: RecordData) {
     const dot = el('button', 'cinematic-progress-button'); dot.type = 'button'; dot.dataset.cinematicDot = ''; dot.setAttribute('aria-label', `Show project ${index + 1}: ${subtitle}`); dot.setAttribute('aria-controls', node.id); dot.append(el('span')); progress?.append(dot);
   });
   const navigation = $('.cinematic-navigation', stage); if (navigation) navigation.hidden = !entries.length;
-  const counter = $('.cinematic-counter', stage); if (counter) { const current = el('span', '', '01'); current.dataset.cinematicCurrent = ''; counter.replaceChildren(current, document.createTextNode(` / ${String(entries.length).padStart(2, '0')}`)); }
-  document.dispatchEvent(new Event('astro:page-load'));
+  const counter = $('.cinematic-counter', stage); if (counter) { const current = el('span', '', String(initialIndex + 1).padStart(2, '0')); current.dataset.cinematicCurrent = ''; counter.replaceChildren(current, document.createTextNode(` / ${String(entries.length).padStart(2, '0')}`)); }
+  document.dispatchEvent(new Event('jaja:spotlight-init'));
 }
 // The same safe icon vocabulary as PortfolioIcon; no arbitrary SVG accepted.
 const iconPaths: Record<string, string> = {

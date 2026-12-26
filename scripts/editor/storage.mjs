@@ -73,7 +73,18 @@ export function createStorage(root, base = '/JaJaSite/') {
     await writeFile(await safePath(`${backup}/manifest.json`, true), JSON.stringify({ files: originals.map(([path, source]) => ({ path, existed: source !== null })) }, null, 2));
     async function atomic(path, source) {
       const target = await safePath(path, true); const temporary = `${target}.${randomUUID()}.tmp`;
-      try { await writeFile(temporary, source, { flag: 'wx', mode: 0o600 }); await rename(temporary, target); }
+      try {
+        await writeFile(temporary, source, { flag: 'wx', mode: 0o600 });
+        // Windows scanners/watchers can briefly hold an otherwise writable file.
+        // Retry the same atomic rename; never unlink or weaken permissions.
+        for (let attempt = 0; ; attempt++) {
+          try { await rename(temporary, target); break; }
+          catch (error) {
+            if (process.platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code) || attempt >= 5) throw error;
+            await new Promise(resolve => setTimeout(resolve, 25 * 2 ** attempt));
+          }
+        }
+      }
       finally { await unlink(temporary).catch(() => {}); }
     }
     try { for (const [path, source] of changes) await atomic(path, source); }

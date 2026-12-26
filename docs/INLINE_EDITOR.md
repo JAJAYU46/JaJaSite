@@ -31,7 +31,7 @@ Unsaved navigation triggers a warning. A recoverable per-page draft is also stor
 
 | Page | Editable content |
 | --- | --- |
-| Home / Hero | Eyebrow, headline, name, description, portrait/caption/alt text, focal point, ordered visible buttons and safe URLs |
+| Home / Hero | Eyebrow, headline, name, description, portrait/caption/alt text, focal point, buttons, and Default/Image/Color background |
 | Home / Spotlight | Section copy; add, duplicate, delete, hide, and reorder slides; project reference/internal route; headline, subtitle, category, focus; project gallery, image, existing local video, or YouTube source |
 | Home / Timeline | Heading; dates, titles, details, predefined icons; add, duplicate, hide, delete, and reorder entries |
 | Home / Featured | Ordered existing project references, visibility, title/summary/image overrides; add/remove projects |
@@ -40,6 +40,14 @@ Unsaved navigation triggers a warning. A recoverable per-page draft is also stor
 | Any page while signed in | Create Project and project navigator |
 
 The public Spotlight retains manual project navigation, muted inline playback, V6.3 hover fade, contained video, offscreen/hidden-tab pauses, and reduced-motion handling. During Edit Mode its text stays visible to make the pencils usable; use Preview to inspect the public hover behavior.
+
+Spotlight text edits update in place, preserving the selected slide and live media playback state. Media changes or slide reordering rebuild the preview while retaining the selected slide by its stable ID; hiding or deleting that slide selects the nearest remaining position.
+
+Only previous/next arrow navigation **to a video** starts the thumbnail-and-caption countdown. **Video caption duration after arrow navigation (seconds)** defaults to 3 and accepts 0–60 (`spotlight.captionDelay`). Captions then fade for 350 ms before muted video playback begins, even if the pointer stays over the clicked arrow. Reduced motion removes the fade and preserves manual playback. Hidden tabs and offscreen Spotlight pause the countdown; Play can skip the wait. Reentering an arrow or leaving the banner after the countdown restores normal hover behavior. Initial display, images, and progress-dot selection use the existing hover behavior immediately: hovering over the media/tool bar hides captions, and hovering over the arrows brings them back. Text edits do not restart the countdown; changing the duration only restarts an already pending video introduction.
+
+When captions fade out, a compact project title appears beside Explore Project; **Toolbar project title** overrides the linked project's title. The small image/video icon above the arrows identifies the active media. It does not open a separate player. Edit Mode keeps captions visible for editing; use Preview for the public timing and fade.
+
+Video and YouTube slides offer **Video thumbnail URL / local path**, **Choose video thumbnail**, and **Upload video thumbnail**. The optional slide `poster` field is displayed until playback starts, falling back to the project cover when empty. Existing autoplay is unchanged. Optional `toolbarTitle` controls only the compact toolbar text.
 
 ## Sections and blocks
 
@@ -62,6 +70,10 @@ Image/text columns and galleries stack on mobile. Layout choices are named prese
 Rich text intentionally supports a compact Markdown dialect, not arbitrary HTML, tables, nested list tooling, or pasted iframe code. It is not a full word processor. Existing project Markdown stays on the original Astro renderer until the first explicit section save. The current 17 projects' text and the FAST-LIVO2 architecture image are retained by the import routine; each original Markdown body is also preserved for recovery.
 
 ## Media
+
+In the Hero editor, **Hero background → Background type** offers **Default**, **Image**, and **Color**. Default always uses the original CSS gradient; no custom image or color can overwrite that preset. Image uses the same URL, existing-media picker and upload flow as other images. A light overlay keeps the existing dark text readable. Empty/unavailable background images fall back to Default. Color uses a color picker. **Restore Default background** removes the custom presentation, and all changes still require Save Changes. Existing sites without the optional `hero.background` field automatically use Default.
+
+Image mode additionally offers **Background image opacity** and **White overlay strength**, each from 0–100%, with live percentage readouts and preview. To avoid a washed-out image, use 100% image opacity and reduce the overlay; **Show original image colors** sets 100% / 0%. Saved settings persist on reload. Existing image backgrounds without these fields retain their prior appearance. Default and Color ignore both image controls; text and the portrait never inherit their opacity.
 
 **Choose existing image/media** lists local public assets and original project cover URLs. **Upload image** accepts PNG, JPEG, GIF and WebP up to 8 MB. The server checks MIME type, file signature and byte limit, generates a filename, and writes to `public/uploads/`. Uploaded SVG/HTML and new video uploads are not accepted. Existing trusted local SVG images and MP4/WebM videos can be selected. Videos must actually exist under `public/`.
 

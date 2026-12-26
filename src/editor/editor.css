@@ -37,10 +37,12 @@
 #jaja-editor .ed-preview iframe { width:100%; aspect-ratio:16/9; border:0; }
 #jaja-editor .ed-image-preview img { display:block; width:100%; max-height:180px; object-fit:contain; background:#081e2d; margin-top:12px; }
 #jaja-editor .ed-image-preview img[hidden] { display:none; }
+#jaja-editor input[type=color] { min-height:44px; }
 #jaja-editor .ed-message { color:#ffdda0; white-space:pre-wrap; }
 .jaja-editing [data-content-section],.jaja-editing [data-content-block] { position:relative; outline:1px dashed #7dc0d077; outline-offset:3px; }
 .jaja-editing .jaja-selected { outline:2px solid #a3e1f1; outline-offset:5px; }
 .jaja-pencil { position:relative; z-index:9; margin:3px 7px; font:13px/1.2 system-ui,sans-serif; vertical-align:middle; padding:5px 9px; }
+.jaja-editing .hero>.jaja-pencil { position:absolute; bottom:12px; left:16px; }
 .jaja-block-tools { display:flex; flex-wrap:wrap; gap:5px; margin:9px 0; position:relative; z-index:10; font:12px/1.4 system-ui,sans-serif; }
 .jaja-editing .content-block:not(.jaja-selected):not(:hover):not(:focus-within)>.jaja-block-tools { opacity:.35; }
 .jaja-editing .cinematic-stage .cinematic-content,.jaja-editing .cinematic-stage .cinematic-overlay,.jaja-editing .cinematic-stage .cinematic-badge { opacity:1!important; pointer-events:auto; }

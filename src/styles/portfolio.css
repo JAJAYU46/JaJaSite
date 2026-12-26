@@ -2562,6 +2562,15 @@ body:has(.site-nav a[href*="about"][aria-current])
 /* ========================== */
 
 
+/* Optional Hero backgrounds. Default keeps the existing palette without an override. */
+.home-template .hero-custom-background { position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+.home-template .hero-custom-background[hidden] { display:none !important; }
+.home-template .hero-custom-background img { display:block; width:100%; height:100%; max-width:none; object-fit:cover; object-position:center; opacity:var(--hero-image-opacity,1); }
+.home-template .hero-custom-background::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,rgba(240,243,241,.94),rgba(234,242,245,.78) 48%,rgba(216,237,242,.12)); opacity:var(--hero-overlay-opacity,1); }
+.home-template .hero[data-hero-background="image"]>.hero-content { position:relative; z-index:1; }
+.home-template .hero[data-hero-background="color"] { background:var(--hero-background-color) !important; }
+.home-template .hero:is([data-hero-background="image"],[data-hero-background="color"])>:is(.glacier-art,.ocean-waves) { visibility:hidden; }
+
 /* ==================================================
    JAJA — CINEMATIC PROJECT SPOTLIGHT (section-only)
    ================================================== */
@@ -2578,6 +2587,7 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-media { position:absolute; inset:0; z-index:0; overflow:hidden; background:#0a2232; container-type:size; }
 .cinematic-media img,.cinematic-media video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; object-position:var(--cinematic-position,center); }
 .cinematic-media video { object-fit:contain; object-position:center; background:#0a2232; z-index:1; opacity:0; transition:opacity .3s ease; }
+.cinematic-media .cinematic-video-poster { object-fit:contain; object-position:center; }
 .cinematic-slide.is-playing .cinematic-media video { opacity:1; }
 .cinematic-media .cinematic-youtube { position:absolute; top:50%; left:50%; width:min(100%,177.777778cqh); height:min(100%,56.25cqw); transform:translate(-50%,-50%); border:0; background:#0a2232; z-index:1; opacity:0; pointer-events:none; transition:opacity .3s ease; }
 .cinematic-slide.is-playing .cinematic-media .cinematic-youtube { opacity:1; }
@@ -2586,9 +2596,11 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-content { position:relative; z-index:3; max-width:850px; min-width:0; }
 .cinematic-content,.cinematic-overlay,.cinematic-badge { transition:opacity .35s ease; }
 @media(hover:hover) and (pointer:fine) {
-  .cinematic-stage:hover:not(:has(.cinematic-content:focus-within)) .cinematic-content,
-  .cinematic-stage:hover:not(:has(.cinematic-content:focus-within)) .cinematic-overlay,
-  .cinematic-stage:hover:not(:has(.cinematic-content:focus-within)) .cinematic-badge { opacity:0; pointer-events:none; }
+  /* Only the previous/next buttons keep the showcase copy visible on hover. */
+  .cinematic-spotlight:not([data-cinematic-phase]) .cinematic-stage:hover:not(:has(.cinematic-content:focus-within, .cinematic-arrow:hover, .cinematic-arrow:focus-visible)) .cinematic-content,
+  .cinematic-spotlight:not([data-cinematic-phase]) .cinematic-stage:hover:not(:has(.cinematic-content:focus-within, .cinematic-arrow:hover, .cinematic-arrow:focus-visible)) .cinematic-overlay,
+  .cinematic-spotlight:not([data-cinematic-phase]) .cinematic-stage:hover:not(:has(.cinematic-content:focus-within, .cinematic-arrow:hover, .cinematic-arrow:focus-visible)) .cinematic-badge { opacity:0; pointer-events:none; }
+  .cinematic-spotlight:not([data-cinematic-phase]) .cinematic-stage:hover:not(:has(.cinematic-content:focus-within, .cinematic-arrow:hover, .cinematic-arrow:focus-visible)) .cinematic-toolbar-title { opacity:1; }
 }
 .cinematic-category { display:block; color:#9ed9e5; font-size:1.2rem; line-height:1.6; font-weight:600; letter-spacing:.14em; }
 .cinematic-content h3 { margin:16px 0 19px; color:#e9f2f5; font-family:Georgia,'Times New Roman',serif; font-size:clamp(4.8rem,5.8vw,8.2rem); font-weight:500; line-height:1.04; letter-spacing:-.045em; text-wrap:balance; }
@@ -2599,7 +2611,17 @@ body:has(.site-nav a[href*="about"][aria-current])
 .cinematic-link { padding:8px 0; border-bottom:1px solid #86bfce; }
 .cinematic-link:hover { color:#a7e3f1; text-decoration:none; border-color:#b1e2ee; }
 .cinematic-navigation { position:absolute; left:0; right:0; bottom:0; z-index:5; display:flex; justify-content:space-between; align-items:flex-end; gap:24px; min-height:90px; padding:15px clamp(28px,5vw,76px); background:linear-gradient(0deg,rgba(3,17,29,.8),rgba(3,17,29,.15)); }
-.cinematic-navigation-left { display:flex; flex:1; flex-direction:column; gap:4px; max-width:290px; min-width:0; }
+.cinematic-navigation-left { display:flex; flex:1; flex-direction:column; gap:4px; min-width:0; }
+.cinematic-toolbar-title { opacity:0; color:#c6dce6; font-size:1.3rem; line-height:1.5; overflow-wrap:anywhere; transition:opacity .35s ease; }
+/* A newly selected project presents its thumbnail before captions fade and playback begins. */
+.cinematic-spotlight[data-cinematic-phase="intro"] .cinematic-stage :is(.cinematic-content,.cinematic-overlay,.cinematic-badge) { opacity:1; pointer-events:auto; }
+.cinematic-spotlight[data-cinematic-phase="intro"] .cinematic-toolbar-title { opacity:0; }
+.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="ready"]) .cinematic-stage :is(.cinematic-content,.cinematic-overlay,.cinematic-badge) { opacity:0; pointer-events:none; }
+.cinematic-spotlight:is([data-cinematic-phase="fading"],[data-cinematic-phase="ready"]) .cinematic-toolbar-title { opacity:1; }
+.cinematic-spotlight .cinematic-stage:has(.cinematic-content:focus-within) .cinematic-content { opacity:1; pointer-events:auto; }
+.cinematic-switcher { position:relative; display:flex; gap:10px; flex:none; }
+.cinematic-view-icon { position:absolute; bottom:calc(100% + 10px); right:0; display:grid; place-items:center; width:38px; height:34px; color:#dceff6; background:rgba(10,33,49,.7); border:1px solid rgba(160,204,224,.38); border-radius:2px; }
+.cinematic-view-icon svg { width:20px; height:20px; }
 .cinematic-progress { display:flex; flex:none; width:100%; gap:10px; max-width:290px; }
 .cinematic-progress-button { display:grid; place-items:center; flex:1; height:44px; min-width:32px; padding:0; border:0; border-radius:0; background:transparent; cursor:pointer; }
 .cinematic-progress-button span { display:block; width:100%; height:3px; background:#607e8d; transition:background .2s ease; }
@@ -2676,6 +2698,7 @@ body:has(.site-nav a[href*="about"][aria-current])
 @media(max-width:440px) {
   .cinematic-navigation-right { display:grid; grid-template-columns:1fr auto auto; gap:8px; }
   .cinematic-volume { grid-column:2 / 4; }
+  .cinematic-switcher { grid-column:2 / 4; justify-self:end; }
   .cinematic-counter { grid-column:1; margin:0; }
   .cinematic-slide { padding-bottom:243px; }
   .cinematic-stage { height:760px; }

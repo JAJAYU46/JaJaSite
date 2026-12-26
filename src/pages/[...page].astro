@@ -15,7 +15,7 @@ import { portfolio, sortProjects } from '../data/portfolio';
 import { youtubeEmbed } from '../utils/youtube';
 import home from '../data/home.json';
 //import { imageUrl } from '../editor/model.mjs';
-import { imageUrl, richText } from '../editor/model.mjs';
+import { imageUrl, richText, resolveHeroBackground, spotlightMediaSignature } from '../editor/model.mjs';
 export function getStaticPaths() { return [{ params: {page: undefined} }]; }
 const projects = (await getCollection('posts', ({data}) => !data.draft && !!data.projectCategory)).sort(sortProjects);
 const featured = home.featured.projects.filter(entry => entry.visible).flatMap(entry => {
@@ -26,7 +26,8 @@ const more = projects.filter(p => p.data.showOnHome && !featured.some(f => f.id 
 
 // Spotlight copy is editorial; project titles and real image galleries stay in the collection.
 // Add a videoPath only when an actual local clip has been supplied under public/.
-const spotlightDefinitions = home.spotlight.slides.filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
+const spotlightDefinitions = home.spotlight.slides.map(entry => ({ poster: '', toolbarTitle: '', ...entry })).filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
+const spotlightSettings = { captionDelay: 3, ...home.spotlight };
 const publicDirectory = resolve('public');
 function spotlightMedia(path?: string | null, allowExternal = true): string | undefined {
   if (!path) return undefined;
@@ -41,7 +42,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
   const project = projects.find(project => project.id === definition.projectId)!;
   const video = definition.mediaType === 'video' ? spotlightMedia(definition.mediaUrl, false) : undefined;
   const imageSources = [
-    { url: definition.mediaType === 'image' ? definition.mediaUrl : project.data.cover, alt: project.data.coverAlt || project.data.title },
+    { url: definition.mediaType === 'image' ? definition.mediaUrl : ((definition.mediaType === 'video' || definition.mediaType === 'youtube') && definition.poster) || project.data.cover, alt: project.data.coverAlt || project.data.title },
     ...project.data.gallery.map(image => ({ url: image.url, alt: image.alt })),
   ];
   const images = imageSources.flatMap(image => {
@@ -50,6 +51,8 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
   }).filter((image, index, all) => all.findIndex(other => other.src === image.src) === index);
   return {
     ...definition,
+    toolbarTitle: definition.toolbarTitle || project.data.title,
+    previewMedia: spotlightMediaSignature(definition, project.data),
     subtitle: definition.subtitle || project.data.title,
     images,
     image: images[0]?.src,
@@ -60,11 +63,13 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
   };
 });
 
+const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL);
 ---
 <Layout current="home">
   <header class="site-header outer"><div class="inner"><SiteNav current="home" /></div></header>
   <main id="site-main" class="site-main">
-    <section class="hero outer" aria-labelledby="intro-title">
+    <section class="hero outer" aria-labelledby="intro-title" data-hero-background={heroBackground.type} style={heroBackground.type === 'color' ? { '--hero-background-color': heroBackground.color } : heroBackground.type === 'image' ? { '--hero-image-opacity': heroBackground.imageOpacity ?? 1, '--hero-overlay-opacity': heroBackground.overlayOpacity ?? 1 } : undefined}>
+      <div class="hero-custom-background" hidden={heroBackground.type !== 'image'} aria-hidden="true"><img src={heroBackground.image || undefined} alt="" decoding="async" referrerpolicy="no-referrer" data-hero-background-image /></div>
       <GlacierArtwork placement="hero" /><OceanWaves />
       <!-- 
       <div class="inner hero-content"><p class="eyebrow">ROBOTICS <span>·</span> SOFTWARE <span>·</span> AUTONOMY</p>
@@ -104,7 +109,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
          CINEMATIC PROJECT SPOTLIGHT
          大型影片橫幅放在 Education 前面
          ======================================== -->
-    <section class="cinematic-spotlight" aria-labelledby="cinematic-title" aria-roledescription="carousel">
+    <section class="cinematic-spotlight" data-cinematic-caption-delay={spotlightSettings.captionDelay} aria-labelledby="cinematic-title" aria-roledescription="carousel">
       <div class="cinematic-container">
         <header class="cinematic-heading">
           <p class="cinematic-eyebrow">{home.spotlight.eyebrow}</p>
@@ -115,9 +120,9 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
         <div class="cinematic-stage">
           <span class="cinematic-badge">{home.spotlight.badge}</span>
           {spotlightProjects.map((project, index) => (
-            <article class="cinematic-slide" id={`cinematic-slide-${index + 1}`} data-cinematic-slide hidden={index !== 0} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${spotlightProjects.length}: ${project.subtitle}`}>
+            <article class="cinematic-slide" id={`cinematic-slide-${index + 1}`} data-cinematic-slide data-cinematic-entry={project.id} data-cinematic-preview-media={project.previewMedia} hidden={index !== 0} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${spotlightProjects.length}: ${project.subtitle}`}>
               <div class="cinematic-media" style={{ '--cinematic-position': project.position }}>
-                {project.images.map((image, imageIndex) => <img class:list={['cinematic-media-image', { 'is-current': imageIndex === 0 }]} src={imageIndex === 0 ? image.src : undefined} data-cinematic-src={image.src} alt={image.alt} aria-hidden={imageIndex !== 0 ? 'true' : undefined} loading={index === 0 && imageIndex === 0 ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" data-cinematic-image />)}
+                {project.images.map((image, imageIndex) => <img class:list={['cinematic-media-image', { 'is-current': imageIndex === 0, 'cinematic-video-poster': imageIndex === 0 && !!project.poster && (project.mediaType === 'video' || project.mediaType === 'youtube') }]} src={imageIndex === 0 ? image.src : undefined} data-cinematic-src={image.src} alt={image.alt} aria-hidden={imageIndex !== 0 ? 'true' : undefined} loading={index === 0 && imageIndex === 0 ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" data-cinematic-image />)}
                 {project.video && <video autoplay muted loop playsinline preload="none" poster={project.image} aria-hidden="true" tabindex="-1" data-cinematic-video>
                   <source data-cinematic-src={project.video} type={project.video.endsWith('.webm') ? 'video/webm' : 'video/mp4'} />
                 </video>}
@@ -138,6 +143,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
             <div class="cinematic-navigation-left">
               <div class="cinematic-actions">
                 {spotlightProjects.map((project, index) => <a href={project.link} class="cinematic-link" data-cinematic-explore hidden={index !== 0}>Explore Project <span aria-hidden="true">↗</span></a>)}
+                {spotlightProjects.map((project, index) => <span class="cinematic-toolbar-title" data-cinematic-toolbar-title hidden={index !== 0}>{project.toolbarTitle}</span>)}
               </div>
               <div class="cinematic-progress" aria-label="Choose a project">
                 {spotlightProjects.map((project, index) => <button type="button" class:list={['cinematic-progress-button', { 'is-active': index === 0 }]} data-cinematic-dot aria-label={`Show project ${index + 1}: ${project.subtitle}`} aria-controls={`cinematic-slide-${index + 1}`} aria-current={index === 0 ? 'true' : undefined}><span></span></button>)}
@@ -150,8 +156,14 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
                 <span data-cinematic-volume-label>Muted</span>
               </button>
               <span class="cinematic-counter" aria-hidden="true"><span data-cinematic-current>01</span> / {String(spotlightProjects.length).padStart(2, '0')}</span>
-              <button type="button" class="cinematic-arrow" data-cinematic-prev aria-label="Previous spotlight project">←</button>
-              <button type="button" class="cinematic-arrow" data-cinematic-next aria-label="Next spotlight project">→</button>
+              <div class="cinematic-switcher">
+                <span class="cinematic-view-icon" role="img" aria-label="View media without captions" data-cinematic-view>
+                  <svg data-view-image viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
+                  <svg data-view-video viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" hidden><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/></svg>
+                </span>
+                <button type="button" class="cinematic-arrow" data-cinematic-prev aria-label="Previous spotlight project">←</button>
+                <button type="button" class="cinematic-arrow" data-cinematic-next aria-label="Next spotlight project">→</button>
+              </div>
             </div>
           </div>
           <p class="cinematic-status" data-cinematic-status aria-live="polite" aria-atomic="true"></p>
@@ -171,6 +183,19 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
 
 
 <script>
+  import { createSpotlightIntro } from '../editor/model.mjs';
+  function setupHeroBackground() {
+    const hero = document.querySelector<HTMLElement>('.hero[data-hero-background]');
+    const layer = hero?.querySelector<HTMLElement>('.hero-custom-background');
+    const image = layer?.querySelector<HTMLImageElement>('[data-hero-background-image]');
+    if (!hero || !layer || !image || image.dataset.backgroundReady) return;
+    image.dataset.backgroundReady = 'true';
+    const fallback = () => { if (hero.dataset.heroBackground === 'image') { layer.hidden = true; hero.dataset.heroBackground = 'default'; } };
+    image.addEventListener('error', fallback);
+    if (image.getAttribute('src') && image.complete && !image.naturalWidth) fallback();
+  }
+  setupHeroBackground();
+  document.addEventListener('astro:page-load', setupHeroBackground);
   // Adapt the official YouTube IFrame API to the same controls as local video.
   interface SpotlightPlayer {
     mute(): void; unMute(): void; playVideo(): void; pauseVideo(): void;
@@ -297,11 +322,20 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       manualMotion: false,
     }));
     type MediaState = typeof states[number];
-    let active = 0;
+    const initial = Number(root.dataset.cinematicStartIndex);
+    let active = Number.isInteger(initial) && initial >= 0 && initial < slides.length ? initial : 0;
+    delete root.dataset.cinematicStartIndex;
     let inView = false;
     let disposed = false;
+    let timedIntro = false;
+    const intro = createSpotlightIntro({
+      onPhase: phase => { root.dataset.cinematicPhase = phase; },
+      onReady: () => syncMedia(),
+    });
+    const startIntro = () => intro.start(Number(root.dataset.cinematicCaptionDelay ?? 3), motion.matches ? 0 : 350);
+    const clearIntro = () => { timedIntro = false; intro.cancel(); delete root.dataset.cinematicPhase; };
     const hasVideo = (state: MediaState) => !!state.video && !state.videoFailed;
-    const permitted = (state: MediaState) => !disposed && states[active] === state && inView && !document.hidden && !state.pausedByUser && (!motion.matches || state.manualMotion);
+    const permitted = (state: MediaState) => !disposed && (!timedIntro || intro.phase === 'ready') && states[active] === state && inView && !document.hidden && !state.pausedByUser && (!motion.matches || state.manualMotion);
     const availableImages = (state: MediaState) => state.images.filter(image => !state.failedImages.has(image));
 
     function stopTimer(state: MediaState) {
@@ -322,7 +356,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       const animated = !!video || availableImages(state).length > 1;
       if (playButton) {
         playButton.hidden = !animated;
-        const paused = state.pausedByUser || state.blocked || (motion.matches && !state.manualMotion);
+        const paused = (timedIntro && intro.phase !== 'ready') || state.pausedByUser || state.blocked || (motion.matches && !state.manualMotion);
         const noun = video ? 'background video' : 'project image slideshow';
         playButton.setAttribute('aria-label', `${paused ? 'Play' : 'Pause'} ${noun}`);
         if (playLabel) playLabel.textContent = paused ? 'Play' : 'Pause';
@@ -362,6 +396,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       }, 5000);
     }
     function syncMedia() {
+      intro.setVisible(timedIntro && inView && !document.hidden);
       states.forEach(state => {
         stopTimer(state);
         const video = state.video;
@@ -398,7 +433,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       state.slide.classList.remove('is-playing');
       state.blocked = false;
     }
-    function showSlide(index: number, announce = true) {
+    function showSlide(index: number, announce = true, viaArrow = false) {
       const next = (index + slides.length) % slides.length;
       if (next !== active) {
         resetVideo(states[active]);
@@ -411,8 +446,19 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
         }
       }
       active = next;
+      resetVideo(states[active]);
+      states[active].imageIndex = Math.max(0, states[active].images.findIndex(image => !states[active].failedImages.has(image)));
+      renderImages(states[active]);
+      clearIntro();
+      if (viaArrow && hasVideo(states[active])) { timedIntro = true; startIntro(); }
       slides.forEach((slide, i) => { slide.hidden = i !== active; });
       exploreLinks.forEach((link, i) => { link.hidden = i !== active; });
+      root.querySelectorAll<HTMLElement>('[data-cinematic-toolbar-title]').forEach((title, i) => { title.hidden = i !== active; });
+      const isVideo = !!states[active].video;
+      const imageIcon = root.querySelector<SVGElement>('[data-view-image]');
+      const videoIcon = root.querySelector<SVGElement>('[data-view-video]');
+      imageIcon?.toggleAttribute('hidden', isVideo); videoIcon?.toggleAttribute('hidden', !isVideo);
+      root.querySelector('[data-cinematic-view]')?.setAttribute('aria-label', isVideo ? 'View video without captions' : 'View image without captions');
       dots.forEach((dot, i) => {
         dot.classList.toggle('is-active', i === active);
         if (i === active) dot.setAttribute('aria-current', 'true');
@@ -468,6 +514,10 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     });
     playButton?.addEventListener('click', () => {
       const state = states[active];
+      if (timedIntro && intro.phase !== 'ready') {
+        state.pausedByUser = false; state.manualMotion = true; state.blocked = false;
+        intro.finish(); syncMedia(); return;
+      }
       const paused = state.pausedByUser || state.blocked || (motion.matches && !state.manualMotion);
       state.pausedByUser = !paused;
       state.manualMotion = paused;
@@ -480,14 +530,21 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       state.video.muted = !state.video.muted;
       updateControls();
     }, options);
-    root.querySelector('[data-cinematic-prev]')?.addEventListener('click', () => showSlide(active - 1), options);
-    root.querySelector('[data-cinematic-next]')?.addEventListener('click', () => showSlide(active + 1), options);
+    root.querySelector('[data-cinematic-prev]')?.addEventListener('click', () => showSlide(active - 1, true, true), options);
+    root.querySelector('[data-cinematic-next]')?.addEventListener('click', () => showSlide(active + 1, true, true), options);
+    // A fresh hover restores the usual arrow behavior after a timed introduction.
+    root.querySelectorAll('.cinematic-arrow').forEach(arrow => {
+      const restoreHover = () => { if (timedIntro && intro.phase === 'ready') clearIntro(); };
+      arrow.addEventListener('pointerenter', restoreHover, options);
+      arrow.addEventListener('focus', restoreHover, options);
+    });
+    root.querySelector('.cinematic-stage')?.addEventListener('pointerleave', () => { if (timedIntro && intro.phase === 'ready') clearIntro(); }, options);
     dots.forEach((dot, index) => dot.addEventListener('click', () => showSlide(index), options));
     root.addEventListener('keydown', event => {
       if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('[data-cinematic-prev], [data-cinematic-next], [data-cinematic-dot]')) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        showSlide(active + (event.key === 'ArrowRight' ? 1 : -1));
+        showSlide(active + (event.key === 'ArrowRight' ? 1 : -1), true, true);
       }
     }, options);
     const observer = new IntersectionObserver(entries => {
@@ -507,8 +564,10 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       syncMedia();
     }, options);
     document.addEventListener('visibilitychange', syncMedia, options);
+    root.addEventListener('jaja:spotlight-delay', () => { if (timedIntro && intro.phase !== 'ready') { startIntro(); resetVideo(states[active]); syncMedia(); } }, options);
     const disposeSpotlight = () => {
       disposed = true;
+      intro.dispose();
       observer.disconnect();
       states.forEach(state => { stopTimer(state); resetVideo(state); if (state.video instanceof YouTubeBackground) state.video.destroy(); });
       listeners.abort();
@@ -516,8 +575,9 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     };
     root.addEventListener('jaja:spotlight-reset', disposeSpotlight, { once: true, signal: listeners.signal });
     document.addEventListener('astro:before-swap', disposeSpotlight, { once: true, signal: listeners.signal });
-    showSlide(0, false);
+    showSlide(active, false);
   }
   setupCinematicSpotlight();
   document.addEventListener('astro:page-load', setupCinematicSpotlight);
+  document.addEventListener('jaja:spotlight-init', setupCinematicSpotlight);
 </script>

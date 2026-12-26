@@ -57,6 +57,52 @@ export function imageUrl(value, base = '/JaJaSite/') {
   } catch { /* Local image paths are resolved against Astro's base below. */ }
   return assetUrl(source, base);
 }
+export function resolveHeroBackground(hero, base = '/JaJaSite/') {
+  const background = hero?.background;
+  if (background?.type === 'image') {
+    const image = imageUrl(background.image, base);
+    const opacity = value => Number.isFinite(value) && value >= 0 && value <= 100 ? value / 100 : 1;
+    if (image) return { type: 'image', image, color: '', imageOpacity: opacity(background.imageOpacity), overlayOpacity: opacity(background.overlayOpacity) };
+  }
+  if (background?.type === 'color' && /^#[0-9a-f]{6}$/i.test(background.color)) return { type: 'color', image: '', color: background.color };
+  // Default deliberately has no stored color or background CSS override.
+  return { type: 'default', image: '', color: '' };
+}
+export function spotlightMediaSignature(entry, project) {
+  return JSON.stringify([entry.projectId, entry.mediaType, entry.mediaUrl || '', entry.poster || '', project.cover || '', project.coverAlt || project.title || '', project.coverPosition || 'center', (project.gallery || []).map(image => [image.url, image.alt, image.caption || ''])]);
+}
+export function spotlightPreviewIndex(entries, activeId, previousIndex = 0) {
+  const retained = entries.findIndex(entry => entry.id === activeId);
+  return retained >= 0 ? retained : Math.max(0, Math.min(previousIndex, entries.length - 1));
+}
+// One cancellable, visibility-aware intro clock per Spotlight (not per slide).
+export function createSpotlightIntro({ onPhase, onReady, now = () => performance.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let phase = 'intro', remaining = 0, fade = 350, visible = false, timer, started = 0, disposed = false;
+  const pause = () => {
+    if (timer !== undefined) { clearTimer(timer); remaining = Math.max(0, remaining - (now() - started)); timer = undefined; }
+  };
+  const schedule = () => {
+    if (disposed || !visible || phase === 'ready' || timer !== undefined) return;
+    started = now();
+    timer = setTimer(() => {
+      timer = undefined;
+      if (disposed) return;
+      if (phase === 'intro') { phase = 'fading'; remaining = fade; onPhase(phase); schedule(); }
+      else { phase = 'ready'; onPhase(phase); onReady(); }
+    }, remaining);
+  };
+  return {
+    get phase() { return phase; },
+    start(seconds, fadeMs = 350) {
+      pause(); phase = 'intro'; remaining = (Number.isFinite(seconds) ? Math.max(0, Math.min(60, seconds)) : 3) * 1000;
+      fade = fadeMs; onPhase(phase); schedule();
+    },
+    setVisible(value) { if (!value) pause(); visible = value; schedule(); },
+    finish() { pause(); phase = 'fading'; remaining = fade; onPhase(phase); schedule(); },
+    cancel() { pause(); phase = 'ready'; },
+    dispose() { pause(); disposed = true; },
+  };
+}
 // A deliberately small Markdown dialect. Raw HTML is always text, never executable.
 function inline(text, base) {
   const tokens = [];
@@ -165,14 +211,26 @@ export function validateHome(h) {
   object(h, 'Homepage'); object(h.hero, 'Hero');
   for (const key of ['eyebrow', 'headline', 'name', 'description', 'portraitCaption']) text(h.hero[key], `Hero ${key}`, 3000);
   imageFields({ src: h.hero.portrait, alt: h.hero.portraitAlt, focalX: h.hero.focalX, focalY: h.hero.focalY });
+  if (h.hero.background !== undefined) {
+    const background = h.hero.background; object(background, 'Hero background');
+    one(background.type, ['default', 'image', 'color'], 'Hero background type');
+    if (background.type === 'image') {
+      url(background.image === undefined ? '' : background.image, 'Hero background image', true);
+      for (const key of ['imageOpacity', 'overlayOpacity']) if (background[key] !== undefined && (!Number.isFinite(background[key]) || background[key] < 0 || background[key] > 100)) fail('Hero image opacity and overlay strength must be numbers between 0 and 100.');
+    }
+    if (background.type === 'color' && !/^#[0-9a-f]{6}$/i.test(background.color)) fail('Choose a valid Hero background color.');
+  }
   array(h.hero.buttons, 'Hero buttons', 12); const seen = new Set();
   h.hero.buttons.forEach(b => { identity(b.id, seen); text(b.label, 'Button label', 100, true); url(b.url, 'Button URL'); flag(b.visible, 'Button visibility'); });
   for (const key of ['eyebrow', 'title', 'description', 'badge']) text(h.spotlight[key], `Spotlight ${key}`, 2000);
   array(h.spotlight.slides, 'Spotlight slides', 30);
+  if (h.spotlight.captionDelay !== undefined && (!Number.isFinite(h.spotlight.captionDelay) || h.spotlight.captionDelay < 0 || h.spotlight.captionDelay > 60)) fail('Caption delay must be between 0 and 60 seconds.');
   h.spotlight.slides.forEach(s => {
     identity(s.id, seen); text(s.projectId, 'Project ID', 150, true); flag(s.visible, 'Slide visibility');
     for (const k of ['headline', 'subtitle', 'category', 'focus']) text(s[k], `Slide ${k}`, 2000);
     one(s.mediaType, ['project', 'image', 'video', 'youtube'], 'media type');
+    if (s.poster) url(s.poster, 'Video thumbnail', true);
+    if (s.toolbarTitle !== undefined) text(s.toolbarTitle, 'Toolbar project title', 2000);
     if (s.mediaType === 'youtube') { if (!youtubeEmbed(s.mediaUrl)) fail('Invalid Spotlight YouTube URL.'); } else url(s.mediaUrl, 'Slide media', true);
     if (s.mediaType === 'video' && (s.mediaUrl.startsWith('https:') || !/\.(mp4|webm)$/i.test(s.mediaUrl))) fail('Choose an existing local MP4 or WebM video.');
   });
