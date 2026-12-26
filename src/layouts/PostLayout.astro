@@ -79,7 +79,7 @@ const isDisqusEnabled = disqus !== false && SITE_CONFIG.disqus;
         <div class="inner">
             <nav class="project-breadcrumb" aria-label="Breadcrumb"><a href={getAssetUrl('/projects/')}>Projects</a><span aria-hidden="true">›</span><span aria-current="page">{title}</span></nav>
             <article class={`post-full ${tags.map(t => `tag-${t.toLowerCase().replace(/\s+/g, '-')}`).join(' ')} ${subclass || ''} ${!cover ? 'no-image' : ''}`}>
-                {youtubeEmbed(post.data.youtubeUrl) ? <ResponsiveYouTubeEmbed url={post.data.youtubeUrl!} title={title} label={post.data.youtubeLabel} /> : cover && <figure class="post-full-image"><ProjectImage src={cover} alt={post.data.coverAlt || title} title={title} category={post.data.projectCategory} position={post.data.coverPosition} eager={true} width={1200} height={675} /></figure>}
+                {youtubeEmbed(post.data.youtubeUrl) ? <ResponsiveYouTubeEmbed url={post.data.youtubeUrl!} title={title} label={post.data.youtubeLabel} playbackRate={post.data.youtubePlaybackRate} /> : cover && <figure class="post-full-image"><ProjectImage src={cover} alt={post.data.coverAlt || title} title={title} category={post.data.projectCategory} position={post.data.coverPosition} eager={true} width={1200} height={675} /></figure>}
                 <header class="post-full-header project-heading">
                     <GlacierArtwork placement="article" />
                     <div class="project-heading-copy">

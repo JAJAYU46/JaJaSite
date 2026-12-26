@@ -7,8 +7,8 @@ import { newBlock, validateSections, validateMetadata, validateHome } from '../.
 export const revision = value => createHash('sha256').update(value).digest('hex');
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const reserved = new Set(['about', 'projects', 'admin', 'author', 'tag', 'feed', '404', 'page-backup', 'index', 'src', 'uploads']);
-const metadataKeys = ['title', 'description', 'projectCategory', 'technologies', 'cover', 'coverAlt', 'coverPosition', 'youtubeUrl', 'showOnHome', 'draft', 'order'];
-const metadataOnly = input => Object.fromEntries(metadataKeys.map(key => [key, input[key]]));
+const metadataKeys = ['title', 'description', 'projectCategory', 'technologies', 'cover', 'coverAlt', 'coverPosition', 'youtubeUrl', 'youtubePlaybackRate', 'showOnHome', 'draft', 'order'];
+const metadataOnly = input => Object.fromEntries(metadataKeys.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
 export function validSlug(id) { return typeof id === 'string' && id.length < 120 && slugPattern.test(id) && !reserved.has(id); }
 export function splitMarkdown(source) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
@@ -120,7 +120,7 @@ export function createStorage(root, base = '/JaJaSite/') {
     if (kind === 'project' && !data.projectCategory) throw new Error('Only portfolio projects can be edited.');
     const homeSource = await read(homePath); const home = JSON.parse(homeSource);
     return { kind, id: kind === 'about' ? 'about' : id, revision: revision(source), homeRevision: revision(homeSource), title: kind === 'about' ? data.editorTitle || 'About Me' : data.title,
-      metadata: kind === 'project' ? { title: data.title, description: data.description || '', projectCategory: data.projectCategory, technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || '', coverPosition: data.coverPosition || 'center', youtubeUrl: data.youtubeUrl || '', featured: home.featured.projects.some(p => p.projectId === id && p.visible), showOnHome: !!data.showOnHome, draft: !!data.draft, order: data.order ?? 100 } : undefined,
+      metadata: kind === 'project' ? { title: data.title, description: data.description || '', projectCategory: data.projectCategory, technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || '', coverPosition: data.coverPosition || 'center', youtubeUrl: data.youtubeUrl || '', youtubePlaybackRate: data.youtubePlaybackRate ?? 1, featured: home.featured.projects.some(p => p.projectId === id && p.visible), showOnHome: !!data.showOnHome, draft: !!data.draft, order: data.order ?? 100 } : undefined,
       sections: data.editorSections || importSections(body, path), migrated: !!data.editorSections };
   }
   async function verifyHome(content) {
@@ -205,5 +205,5 @@ export function createStorage(root, base = '/JaJaSite/') {
     await writeFile(await safePath(path, true), buffer, { flag: 'wx' });
     return { url: path.slice(7) };
   }
-  return { root, load, save, create, projects, media, upload };
+  return { root, load, save, create, projects, media, upload, capabilities: { youtubePlaybackRates: true } };
 }

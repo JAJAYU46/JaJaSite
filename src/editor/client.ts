@@ -1,7 +1,7 @@
 import './editor.css';
 import '../styles/content-blocks.css';
 //import { assetUrl, imageUrl, resolveHeroBackground, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
-import { assetUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+import { assetUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, assertSavedYouTubeSettings, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
 import type { Section, Block } from './model.mjs';
 
 // Generic form records are validated again by the shared model and the server.
@@ -22,6 +22,7 @@ function button(text: string, action: () => void | Promise<void>, label = text) 
 let host: HTMLElement | null = null, bar: HTMLElement | null = null, panel: HTMLElement | null = null;
 let toolbarResize: ResizeObserver | null = null;
 let csrf = '', authenticated = false, editing = false, dirty = false, saving = false;
+let editorMessage = '';
 let draft: EditorDocument | null = null, baseline: EditorDocument | null = null;
 let catalog: RecordData[] = [], media: RecordData[] = [];
 let area = '', selectedSection = '', selectedBlock = '', requestGeneration = 0;
@@ -42,11 +43,13 @@ async function api(route: string, payload?: unknown, method?: string) {
 }
 function showError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
+  editorMessage = message;
   if (panel) { let node = $('.ed-message', panel); if (!node) { node = el('p', 'ed-message'); node.setAttribute('role', 'alert'); panel.prepend(node); } node.textContent = message; }
   else if (bar) { let node = $('.ed-status', bar); if (node) node.textContent = message; }
 }
 function announce(text: string) { const node = bar && $('.ed-status', bar); if (node) node.textContent = text; }
 function changed(previewArea = area) {
+  editorMessage = '';
   dirty = true; if (draft) storage.set(draftKey(), JSON.stringify(draft));
   updateToolbar(); applyPreview(previewArea);
 }
@@ -63,7 +66,7 @@ function updateToolbar() {
   if (!authenticated) return;
   toolbarResize?.disconnect();
   bar?.remove(); bar = el('div', 'ed-bar'); bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Inline editing toolbar');
-  const status = el('span', `ed-status${dirty ? ' ed-dirty' : ''}`, saving ? 'Saving…' : dirty ? 'Unsaved changes' : editing ? 'Edit Mode · changes are drafts' : 'Signed in · public preview'); status.setAttribute('role', 'status');
+  const status = el('span', `ed-status${dirty ? ' ed-dirty' : ''}`, saving ? 'Saving…' : editorMessage || (dirty ? 'Unsaved changes' : editing ? 'Edit Mode · changes are drafts' : 'Signed in · public preview')); status.setAttribute('role', 'status');
   bar.append(status, button(editing ? 'Preview' : 'Edit Mode', async () => {
     if (editing && dirty) { announce('Save or Cancel before leaving Edit Mode.'); return; }
     editing = !editing; storage.set('jaja-edit-mode', String(editing)); closePanel();
@@ -133,10 +136,21 @@ async function saveChanges() {
   if (!draft || saving || !dirty) return;
   try {
     if (draft.kind === 'home') validateHome(draft.content); else { validateSections(draft.sections); if (draft.kind === 'project') validateMetadata(draft.metadata); }
-    saving = true; updateToolbar();
-    const result = await api('save', draft);
-    storage.remove(draftKey()); draft = result.document; baseline = clone(draft); dirty = false;
-    announce('Saved to content files. Refreshing…'); location.reload();
+    saving = true; editorMessage = ''; updateToolbar();
+    const session = await api('session');
+    if (!session.capabilities?.youtubePlaybackRates) throw new Error('The editor server is outdated. Your draft is retained. Stop the dev server (Ctrl+C), run pnpm run dev again, then reload and restore the draft before saving.');
+    const submitted = clone(draft);
+    const result = await api('save', submitted);
+    const editedWhileSaving = JSON.stringify(draft) !== JSON.stringify(submitted);
+    // Advance the revision even on a failed readback, so the retained draft can be retried.
+    if (result.document?.revision) {
+      draft.revision = result.document.revision; draft.homeRevision = result.document.homeRevision;
+      storage.set(draftKey(), JSON.stringify(draft));
+    }
+    assertSavedYouTubeSettings(submitted, result.document);
+    baseline = clone(result.document);
+    if (editedWhileSaving) { dirty = true; editorMessage = 'Previous changes saved. Newer edits are still unsaved.'; }
+    else { storage.remove(draftKey()); draft = result.document; dirty = false; editorMessage = 'Saved to content files.'; }
   } catch (error) { showError(error); } finally { saving = false; updateToolbar(); }
 }
 function removePencils() { document.querySelectorAll('.jaja-pencil,.jaja-block-tools').forEach(node => node.remove()); }
@@ -182,6 +196,13 @@ function inputField(parent: HTMLElement, label: string, value: unknown, set: (va
     const next = type === 'checkbox' ? (node as HTMLInputElement).checked : type === 'number' || type === 'range' ? Number(node.value) : node.value;
     set(next);
   }); wrapper.append(node); parent.append(wrapper); return node;
+}
+function youtubeSpeedField(parent: HTMLElement, value: number | undefined, set: (rate: number) => void, label = 'Default YouTube playback speed') {
+  inputField(parent, label, value ?? 1, rate => set(Number(rate)), 'select', [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: `${rate}×${rate === 1 ? ' (Normal)' : ''}` })));
+}
+function configureProjectVideo(frame: HTMLIFrameElement, url: string, rate: number | undefined) {
+  frame.dataset.projectYoutube = url; frame.dataset.youtubePlaybackRate = String(rate ?? 1);
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
 }
 const options = (items: string[]) => items.map(value => ({ value, label: value }));
 function richField(parent: HTMLElement, object: RecordData, key = 'text', label = 'Rich text') {
@@ -292,8 +313,9 @@ function blockFields(parent: HTMLElement, block: Block) {
   if (['image', 'imageText'].includes(block.type)) { imageFields(parent, block); layoutPicker(parent, block); }
   if (block.type === 'youtube') {
     const preview = el('div', 'ed-preview');
-    const update = () => { preview.replaceChildren(); const url = youtubeEmbed(block.url); if (url) { const iframe = el('iframe'); iframe.src = url; iframe.title = 'YouTube preview'; iframe.allowFullscreen = true; preview.append(iframe); } else preview.append(el('p', '', 'Paste a YouTube watch, short, embed, Shorts, or playlist URL.')); };
+    const update = () => { preview.replaceChildren(); const url = youtubeEmbed(block.url); if (url) { const iframe = el('iframe'); iframe.src = url; configureProjectVideo(iframe, url, block.playbackRate); iframe.title = 'YouTube preview'; iframe.allowFullscreen = true; preview.append(iframe); } else preview.append(el('p', '', 'Paste a YouTube watch, short, embed, Shorts, or playlist URL.')); document.dispatchEvent(new Event('jaja:project-media')); };
     inputField(parent, 'YouTube URL', block.url, value => { block.url = value; changed(); update(); }); inputField(parent, 'Video caption', block.caption || '', value => { block.caption = value; changed(); }); parent.append(preview); update();
+    youtubeSpeedField(parent, block.playbackRate, rate => { block.playbackRate = rate; changed(); update(); });
   }
   if (block.type === 'gallery') {
     block.images.forEach((image, index) => { const row = sortedRow(parent, block.images, index, `Image ${index + 1}`); imageFields(row, image); });
@@ -312,6 +334,7 @@ function metadataFields(parent: HTMLElement, metadata: RecordData, creating = fa
   inputField(parent, 'Cover alternative text', metadata.coverAlt, value => { metadata.coverAlt = value; if (!creating) changed(); });
   inputField(parent, 'Cover focal point', metadata.coverPosition, value => { metadata.coverPosition = value; if (!creating) changed(); }, 'select', options(['center', 'top', 'bottom', 'left', 'right']));
   inputField(parent, 'Project hero YouTube URL', metadata.youtubeUrl, value => { metadata.youtubeUrl = value; if (!creating) changed(); });
+  youtubeSpeedField(parent, metadata.youtubePlaybackRate, rate => { metadata.youtubePlaybackRate = rate; if (!creating) changed(); }, 'Project hero YouTube playback speed');
   for (const [key, label] of [['featured', 'Featured on homepage'], ['showOnHome', 'Show in More Projects'], ['draft', 'Draft / hidden from public build']]) inputField(parent, label, metadata[key], value => { metadata[key] = value; if (!creating) changed(); }, 'checkbox');
   inputField(parent, 'Project listing order', metadata.order, value => { metadata.order = value; if (!creating) changed(); }, 'number');
   if (!creating) parent.append(button('Archive project', () => { if (!confirm('Archive this project? It will remain available locally and be removed from the public build after saving.')) return; metadata.draft = true; metadata.featured = false; changed(); renderPanel(); }));
@@ -418,6 +441,10 @@ function heroPanel(box: HTMLElement) {
       if (slide.mediaType === 'image') row.append(button('Upload slide image', () => uploadImage(set)));
       if (imageMode) { row.append(el('p', '', 'External image links are saved as URLs without downloading. Public Google Drive file-sharing links are converted automatically for display; the original link is preserved.')); row.append(preview); updateImagePreview(); }
     }
+    if (slide.mediaType === 'youtube') {
+      inputField(row, 'Default YouTube playback speed', slide.playbackRate ?? 1, value => { slide.playbackRate = Number(value); changed('spotlight'); }, 'select', [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: `${rate}×${rate === 1 ? ' (Normal)' : ''}` })));
+      row.append(el('p', '', 'Applied when this video plays, including playlist items. Unsupported speeds fall back to 1×.'));
+    }
     if (slide.mediaType === 'video' || slide.mediaType === 'youtube') {
       const field = inputField(row, 'Video thumbnail URL / local path (optional)', slide.poster || '', value => { slide.poster = value.trim(); changed('spotlight'); });
       const setPoster = (url: string) => { slide.poster = url; field.value = url; changed('spotlight'); };
@@ -480,14 +507,19 @@ function applyPreview(part = '') {
       const embed = youtubeEmbed(m.youtubeUrl);
       const iframe = existingHero && $<HTMLIFrameElement>('iframe', existingHero);
       if (embed) {
-        if (iframe) { if (iframe.src !== embed) iframe.src = embed; iframe.title = m.title + ' — video'; }
-        else if (article && heading) { const figure = el('figure', 'video-hero'); const frame = el('iframe'); frame.src = embed; frame.title = m.title + ' — video'; frame.allowFullscreen = true; figure.append(frame); if (existingHero) existingHero.replaceWith(figure); else article.insertBefore(figure, heading); }
+        if (iframe) {
+          let frame = iframe;
+          if ((iframe.dataset.projectYoutube || iframe.src) !== embed) { frame = el('iframe'); frame.src = embed; frame.allowFullscreen = true; iframe.replaceWith(frame); }
+          configureProjectVideo(frame, embed, m.youtubePlaybackRate); frame.title = m.title + ' — video';
+        }
+        else if (article && heading) { const figure = el('figure', 'video-hero'); const frame = el('iframe'); frame.src = embed; configureProjectVideo(frame, embed, m.youtubePlaybackRate); frame.title = m.title + ' — video'; frame.allowFullscreen = true; figure.append(frame); if (existingHero) existingHero.replaceWith(figure); else article.insertBefore(figure, heading); }
       } else if (m.cover && article && heading) {
         let cover = existingHero && $<HTMLImageElement>('img', existingHero);
         if (!cover || iframe) { const figure = el('figure', 'post-full-image'); cover = el('img'); figure.append(cover); if (existingHero) existingHero.replaceWith(figure); else article.insertBefore(figure, heading); }
         cover.src = imageUrl(m.cover, base); cover.alt = m.coverAlt; cover.style.objectPosition = m.coverPosition;
       } else existingHero?.remove();
     }
+    document.dispatchEvent(new Event('jaja:project-media'));
     addPencils(); return;
   }
   const home = draft.content!;
@@ -572,7 +604,7 @@ function previewSpotlight(spotlight: RecordData) {
     media.style.setProperty('--cinematic-position', project.coverPosition || 'center');
     const images = [{ url: entry.mediaType === 'image' ? entry.mediaUrl : ((entry.mediaType === 'video' || entry.mediaType === 'youtube') && entry.poster) || project.cover, alt: project.coverAlt }, ...(project.gallery || [])].filter(i => i.url && safeUrl(i.url, { media: true }));
     images.forEach((item: RecordData, imageIndex: number) => { const image = el('img', 'cinematic-media-image' + (imageIndex === 0 ? ' is-current' : '') + (imageIndex === 0 && entry.poster && ['video', 'youtube'].includes(entry.mediaType) ? ' cinematic-video-poster' : '')); image.dataset.cinematicImage = ''; image.dataset.cinematicSrc = imageUrl(item.url, base); if (!imageIndex) image.src = image.dataset.cinematicSrc; image.alt = item.alt; media.append(image); });
-    if (entry.mediaType === 'youtube') { const url = youtubeEmbed(entry.mediaUrl); if (url) { const iframe = el('iframe', 'cinematic-youtube'); iframe.dataset.cinematicYoutube = url; iframe.title = subtitle + ' — video'; iframe.allow = 'autoplay; encrypted-media; picture-in-picture'; iframe.referrerPolicy = 'strict-origin-when-cross-origin'; iframe.tabIndex = -1; iframe.setAttribute('aria-hidden', 'true'); media.append(iframe); } }
+    if (entry.mediaType === 'youtube') { const url = youtubeEmbed(entry.mediaUrl); if (url) { const iframe = el('iframe', 'cinematic-youtube'); iframe.dataset.cinematicYoutube = url; iframe.dataset.cinematicPlaybackRate = String(entry.playbackRate ?? 1); iframe.title = subtitle + ' — video'; iframe.allow = 'autoplay; encrypted-media; picture-in-picture'; iframe.referrerPolicy = 'strict-origin-when-cross-origin'; iframe.tabIndex = -1; iframe.setAttribute('aria-hidden', 'true'); media.append(iframe); } }
     if (entry.mediaType === 'video' && safeUrl(entry.mediaUrl, { media: true }) && !entry.mediaUrl.startsWith('https:')) { const video = el('video'); video.dataset.cinematicVideo = ''; video.autoplay = true; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'none'; if (images[0]) video.poster = imageUrl(images[0].url, base); const source = el('source'); source.dataset.cinematicSrc = assetUrl(entry.mediaUrl, base); source.type = entry.mediaUrl.endsWith('.webm') ? 'video/webm' : 'video/mp4'; video.append(source); media.append(video); }
     const note = $('[data-cinematic-media-note]', node); if (note) note.hidden = !!images.length;
     stage.insertBefore(node, $('.cinematic-navigation', stage));

@@ -9,7 +9,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { createStorage, splitMarkdown, importSections } from './storage.mjs';
 import { localEditorPlugin } from './server.mjs';
-import { validateSections, validateHome, renderSections, richText, newBlock, youtubeEmbed, safeUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, createSpotlightIntro } from '../../src/editor/model.mjs';
+import { validateSections, validateHome, renderSections, richText, newBlock, youtubeEmbed, safeUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, createSpotlightIntro, assertSavedYouTubeSettings } from '../../src/editor/model.mjs';
 
 const root = resolve('.astro/editor-tests', randomUUID());
 await mkdir(root, { recursive: true });
@@ -18,6 +18,38 @@ await cp('src/content/posts', resolve(root, 'src/content/posts'), { recursive: t
 await mkdir(resolve(root, 'public'), { recursive: true });
 const store = createStorage(root);
 const metadata = { title: 'Editor Test', description: 'Test content only.', projectCategory: 'robotics', technologies: ['ROS 2'], cover: '', coverAlt: '', coverPosition: 'center', youtubeUrl: '', featured: false, showOnHome: false, draft: true, order: 100 };
+
+test('Save rejects outdated servers and dropped speeds without clearing drafts or reporting success', async () => {
+  const source = await readFile('src/editor/client.ts', 'utf8');
+  const save = stripTypeScriptTypes(source.slice(source.indexOf('async function saveChanges()'), source.indexOf('\nfunction removePencils()')));
+  for (const scenario of ['old-server', 'dropped-speed', 'saved', 'edit-during-save']) {
+    const initial = { kind: 'project', id: 'demo', revision: 'old', metadata: { youtubePlaybackRate: 1.5 }, sections: [] };
+    const cache = new Map([['draft', JSON.stringify(initial)]]); let writes = 0;
+    const context = {
+      initial, clone: structuredClone, assertSavedYouTubeSettings,
+      validateSections() {}, validateMetadata() {}, updateToolbar() {},
+      storage: { set: (key, value) => cache.set(key, value), remove: key => cache.delete(key) }, draftKey: () => 'draft',
+      location: { reload() { assert.fail('Save must not force a reload before the user sees confirmation.'); } },
+      api: async (route, payload) => {
+        if (route === 'session') return scenario === 'old-server' ? {} : { capabilities: { youtubePlaybackRates: true } };
+        writes++;
+        if (scenario === 'edit-during-save') context.changeDuringSave();
+        const document = structuredClone(payload); document.revision = 'new';
+        if (scenario === 'dropped-speed') delete document.metadata.youtubePlaybackRate;
+        return { document };
+      },
+    };
+    const state = runInNewContext(`let draft = initial, baseline = null, saving = false, dirty = true, editorMessage = ''; function showError(error) { editorMessage = error.message; } ${save}\n({ saveChanges, read: () => ({ draft, dirty, saving, editorMessage }), edit: () => { draft.metadata.youtubePlaybackRate = 2; } })`, context);
+    context.changeDuringSave = state.edit;
+    await state.saveChanges(); const result = state.read();
+    assert.equal(result.saving, false);
+    if (scenario === 'old-server') { assert.equal(writes, 0); assert.match(result.editorMessage, /server is outdated/); }
+    if (scenario === 'dropped-speed') { assert.match(result.editorMessage, /not confirmed/); assert.equal(result.draft.revision, 'new'); }
+    if (scenario === 'saved') { assert.equal(result.dirty, false); assert.equal(cache.size, 0); assert.match(result.editorMessage, /^Saved/); }
+    else { assert.equal(result.dirty, true); assert(cache.has('draft')); }
+    if (scenario === 'edit-during-save') { assert.equal(result.draft.metadata.youtubePlaybackRate, 2); assert.match(result.editorMessage, /Newer edits/); }
+  }
+});
 
 test('Spotlight waits on the thumbnail, finishes its caption fade, and cancels stale slide countdowns', () => {
   let time = 0, id = 0, plays = 0;
@@ -48,6 +80,91 @@ test('Spotlight waits on the thumbnail, finishes its caption fade, and cancels s
   intro.start(60); intro.finish(); tick(350); assert.equal(plays, 5);
   intro.start(1); intro.dispose(); tick(5000); assert.equal(plays, 5); assert.equal(timers.size, 0);
   assert(phases.includes('fading'));
+});
+
+test('YouTube defaults apply before playback and after playlist changes, with safe speed fallback', async () => {
+  const source = await readFile('src/pages/[...page].astro', 'utf8');
+  const adapter = stripTypeScriptTypes(source.slice(source.indexOf('  class YouTubeBackground'), source.indexOf('  function setupCinematicSpotlight()')), { mode: 'transform' });
+  for (const [requested, supported, expected] of [[1.5, [1, 1.5, 2], 1.5], [2, [1], 1], [undefined, [0.5, 1, 2], 1]]) {
+    let player, events;
+    class Player {
+      rate = 1; ratesAtPlay = []; changes = [];
+      constructor(iframe, config) { player = this; events = config.events; queueMicrotask(() => events.onReady()); }
+      mute() {} pauseVideo() {} destroy() {}
+      getAvailablePlaybackRates() { return supported; }
+      getPlaybackRate() { return this.rate; }
+      setPlaybackRate(rate) { this.changes.push(rate); this.rate = rate; }
+      playVideo() { this.ratesAtPlay.push(this.rate); }
+    }
+    const Background = runInNewContext(`${adapter}\nYouTubeBackground`, {
+      EventTarget, Event, URL, clearTimeout,
+      loadYouTubeAPI: async () => ({ Player }),
+      window: { setTimeout, location: { origin: 'http://localhost:4321' } },
+    });
+    const iframe = { dataset: { cinematicYoutube: 'https://www.youtube-nocookie.com/embed/FapvpN5wpkc', ...(requested === undefined ? {} : { cinematicPlaybackRate: String(requested) }) } };
+    const background = new Background(iframe);
+    await background.play(); assert.equal(player.ratesAtPlay[0], expected);
+    player.rate = 1; events.onStateChange({ data: 1 }); assert.equal(player.rate, expected, 'Playlist transitions reapply the preference.');
+    const count = player.changes.length; events.onStateChange({ data: 1 }); assert.equal(player.changes.length, count, 'Do not repeatedly request an unchanged rate.');
+    background.pause(); await background.play(); assert.equal(player.ratesAtPlay[1], expected);
+    background.destroy();
+  }
+});
+
+test('Project hero and content players apply independent defaults without autoplay and clean up on navigation', async () => {
+  const source = await readFile('src/scripts/project-youtube.ts', 'utf8');
+  const runtime = stripTypeScriptTypes(source.replace(/^import[^\n]*\n/, '').replace('export function setupProjectYouTube', 'function setupProjectYouTube'));
+  const frames = [1.5, 0.5, 1].map(rate => ({
+    dataset: { projectYoutube: 'https://www.youtube-nocookie.com/embed/FapvpN5wpkc', youtubePlaybackRate: String(rate) },
+    isConnected: true, src: 'https://www.youtube-nocookie.com/embed/FapvpN5wpkc',
+  }));
+  frames[1].dataset.projectYoutube = 'https://www.youtube-nocookie.com/embed/videoseries?list=PL-example';
+  const players = [];
+  class Player {
+    rate = 1; available = [0.5, 1, 1.5, 2]; destroyed = false;
+    constructor(frame, config) { this.frame = frame; this.events = config.events; players.push(this); queueMicrotask(() => this.events.onReady()); }
+    getAvailablePlaybackRates() { return this.available; }
+    getPlaybackRate() { return this.rate; }
+    setPlaybackRate(rate) { this.rate = rate; }
+    destroy() { this.destroyed = true; }
+  }
+  const document = new EventTarget();
+  document.querySelectorAll = () => frames.filter(frame => frame.isConnected);
+  runInNewContext(runtime, { youtubeEmbed, document, Event, URL, clearTimeout, location: { origin: 'http://localhost:4321' }, window: { YT: { Player }, setTimeout } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(players.length, 2, 'Default 1× embeds do not need an API player.');
+  assert.equal(players[0].rate, 1.5); assert.equal(players[1].rate, 0.5);
+  assert.equal(new URL(frames[1].src).searchParams.get('list'), 'PL-example');
+  for (const frame of frames) assert.notEqual(new URL(frame.src).searchParams.get('autoplay'), '1');
+  frames[0].dataset.youtubePlaybackRate = '1'; document.dispatchEvent(new Event('jaja:project-media'));
+  assert.equal(players[0].rate, 1); assert.equal(players.length, 2, 'Editing speed updates the existing hero player.');
+  players[1].rate = 1; players[1].events.onStateChange({ data: 1 }); assert.equal(players[1].rate, 0.5);
+  players[1].available = [1]; players[1].events.onStateChange({ data: 5 }); assert.equal(players[1].rate, 1);
+  frames[0].isConnected = false; document.dispatchEvent(new Event('jaja:project-media')); assert(players[0].destroyed);
+  document.dispatchEvent(new Event('astro:before-swap')); assert(players[1].destroyed);
+});
+
+test('Project hero and per-block YouTube speeds persist, render safely, and validate independently', async () => {
+  const block = { ...newBlock('youtube', randomUUID()), url: 'https://youtube.com/playlist?list=PL-example', playbackRate: 0.5 };
+  const doc = await store.create({ id: 'qa-project-youtube-speeds', metadata: { ...metadata, youtubeUrl: 'https://youtu.be/FapvpN5wpkc', youtubePlaybackRate: 1.5 }, sections: [{ id: randomUUID(), title: 'Demos', visible: true, blocks: [block] }] });
+  let saved = await createStorage(root).load('project', doc.id);
+  assert.equal(saved.metadata.youtubePlaybackRate, 1.5); assert.equal(saved.sections[0].blocks[0].playbackRate, 0.5);
+  const html = renderSections(saved.sections);
+  assert(html.includes('data-youtube-playback-rate="0.5"'));
+  assert(html.includes('data-project-youtube="https://www.youtube-nocookie.com/embed/videoseries?list=PL-example"'));
+  assert(!html.includes('autoplay=1'));
+  assert.equal(youtubeEmbed('https://www.youtube-nocookie.com/embed/videoseries?list=PL-example'), 'https://www.youtube-nocookie.com/embed/videoseries?list=PL-example');
+  saved.metadata.youtubePlaybackRate = 2; saved.sections[0].blocks[0].playbackRate = 1.25;
+  await store.save(saved); saved = await createStorage(root).load('project', doc.id);
+  assert.equal(saved.metadata.youtubePlaybackRate, 2); assert.equal(saved.sections[0].blocks[0].playbackRate, 1.25);
+  for (const value of [0, 3, '1.5', null]) {
+    const badHero = structuredClone(saved); badHero.metadata.youtubePlaybackRate = value; await assert.rejects(store.save(badHero), /playback speed/);
+    const badBlock = structuredClone(saved); badBlock.sections[0].blocks[0].playbackRate = value; await assert.rejects(store.save(badBlock), /playback speed/);
+  }
+  delete saved.metadata.youtubePlaybackRate; delete saved.sections[0].blocks[0].playbackRate;
+  await store.save(saved);
+  assert.equal((await store.load('project', doc.id)).metadata.youtubePlaybackRate, 2, 'Omitting a newly added metadata field must not erase its saved value.');
+  assert(renderSections(saved.sections).includes('data-youtube-playback-rate="1"'));
 });
 
 test('Spotlight countdown only starts for arrow navigation to a video', async () => {
@@ -167,7 +284,7 @@ test('Spotlight structural edits retain slide identity and detect media changes'
   const project = { title: 'FAST', cover: 'cover.jpg', gallery: [{ url: 'detail.jpg', alt: 'Detail' }] };
   const signature = spotlightMediaSignature(entry, project);
   assert.equal(spotlightMediaSignature({ ...entry, headline: 'New headline', subtitle: 'New subtitle', category: 'SLAM', focus: 'Updated' }, project), signature);
-  for (const change of [{ mediaUrl: 'new.mp4' }, { mediaType: 'image' }, { projectId: 'nbv' }, { poster: 'uploads/poster.jpg' }]) assert.notEqual(spotlightMediaSignature({ ...entry, ...change }, project), signature);
+  for (const change of [{ mediaUrl: 'new.mp4' }, { mediaType: 'image' }, { projectId: 'nbv' }, { poster: 'uploads/poster.jpg' }, { playbackRate: 1.5 }]) assert.notEqual(spotlightMediaSignature({ ...entry, ...change }, project), signature);
   assert.notEqual(spotlightMediaSignature(entry, { ...project, cover: 'new.jpg' }), signature);
   assert.notEqual(spotlightMediaSignature(entry, { ...project, gallery: [] }), signature);
 });
@@ -247,10 +364,13 @@ test('Spotlight video thumbnails and toolbar titles persist without changing med
   const originalMediaUrl = slide.mediaUrl;
   home.content.spotlight.captionDelay = 4.5;
   slide.poster = 'uploads/thumbnail.jpg'; slide.toolbarTitle = 'Research demo';
+  slide.playbackRate = 1.5;
   await store.save(home);
   const saved = await createStorage(root).load('home');
   assert.equal(saved.content.spotlight.slides[0].poster, slide.poster);
   assert.equal(saved.content.spotlight.slides[0].toolbarTitle, slide.toolbarTitle);
+  assert.equal(saved.content.spotlight.slides[0].playbackRate, 1.5);
+  for (const rate of [0, -1, 3, '1.5', null]) { const invalid = structuredClone(saved); invalid.content.spotlight.slides[0].playbackRate = rate; await assert.rejects(store.save(invalid), /playback speed/); }
   assert.equal(saved.content.spotlight.slides[0].mediaUrl, originalMediaUrl);
   assert.equal(saved.content.spotlight.captionDelay, 4.5);
   for (const value of [-1, 61, '3', null]) { const invalid = structuredClone(saved); invalid.content.spotlight.captionDelay = value; await assert.rejects(store.save(invalid), /Caption delay/); }
@@ -344,6 +464,14 @@ test('authenticated local HTTP API: login, session cookie, CSRF, Origin, Host, u
   headers['X-Editor-CSRF'] = token;
   assert.equal((await fetch(url + 'save', { method: 'POST', headers, body: JSON.stringify(home) })).status, 200);
   const session = await (await fetch(url + 'session', { headers })).json(); assert.equal(session.authenticated, true);
+  assert.equal(session.capabilities.youtubePlaybackRates, true);
+  const project = await (await fetch(url + 'document?kind=project&id=qa-project-youtube-speeds', { headers })).json();
+  project.metadata.youtubePlaybackRate = 1.75;
+  project.sections[0].blocks[0].playbackRate = 0.75;
+  const response = await fetch(url + 'save', { method: 'POST', headers, body: JSON.stringify(project) }); assert.equal(response.status, 200);
+  assertSavedYouTubeSettings(project, (await response.json()).document);
+  const reopened = await (await fetch(url + 'document?kind=project&id=qa-project-youtube-speeds', { headers })).json();
+  assert.equal(reopened.metadata.youtubePlaybackRate, 1.75); assert.equal(reopened.sections[0].blocks[0].playbackRate, 0.75);
   assert.equal((await fetch(url + 'logout', { method: 'POST', headers, body: '{}' })).status, 200);
   assert.equal((await fetch(url + 'projects', { headers })).status, 401);
 });

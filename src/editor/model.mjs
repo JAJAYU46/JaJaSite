@@ -22,7 +22,7 @@ export function youtubeEmbed(value) {
     const host = u.hostname.replace(/^www\./, '');
     if (!['youtu.be', 'youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) return null;
     const id = host === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') || (/^\/(embed|shorts)\//.test(u.pathname) ? u.pathname.split('/')[2] : null);
-    if (id && /^[\w-]{11}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
+    if (id && id !== 'videoseries' && /^[\w-]{11}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
     const list = u.searchParams.get('list');
     if (list && /^[\w-]{1,100}$/.test(list)) return `https://www.youtube-nocookie.com/embed/videoseries?list=${list}`;
   } catch { /* Invalid input never becomes iframe HTML. */ }
@@ -69,7 +69,25 @@ export function resolveHeroBackground(hero, base = '/JaJaSite/') {
   return { type: 'default', image: '', color: '' };
 }
 export function spotlightMediaSignature(entry, project) {
-  return JSON.stringify([entry.projectId, entry.mediaType, entry.mediaUrl || '', entry.poster || '', project.cover || '', project.coverAlt || project.title || '', project.coverPosition || 'center', (project.gallery || []).map(image => [image.url, image.alt, image.caption || ''])]);
+  return JSON.stringify([entry.projectId, entry.mediaType, entry.mediaUrl || '', entry.poster || '', entry.playbackRate ?? 1, project.cover || '', project.coverAlt || project.title || '', project.coverPosition || 'center', (project.gallery || []).map(image => [image.url, image.alt, image.caption || ''])]);
+}
+export function assertSavedYouTubeSettings(requested, saved) {
+  const same = (a, b) => (a ?? 1) === (b ?? 1);
+  let matches = !!saved;
+  if (requested.kind === 'home') {
+    for (const slide of requested.content.spotlight.slides) {
+      const result = saved?.content?.spotlight?.slides?.find(item => item.id === slide.id);
+      if (!result || !same(slide.playbackRate, result.playbackRate)) matches = false;
+    }
+  } else {
+    if (requested.kind === 'project' && !same(requested.metadata?.youtubePlaybackRate, saved?.metadata?.youtubePlaybackRate)) matches = false;
+    for (const section of requested.sections || []) for (const block of section.blocks) {
+      if (block.type !== 'youtube') continue;
+      const result = saved?.sections?.flatMap(item => item.blocks).find(item => item.id === block.id);
+      if (!result || !same(block.playbackRate, result.playbackRate)) matches = false;
+    }
+  }
+  if (!matches) throw new Error('YouTube playback speed was not confirmed in the saved content. Your draft is retained. Restart pnpm run dev, reload, and restore your draft before saving again.');
 }
 export function spotlightPreviewIndex(entries, activeId, previousIndex = 0) {
   const retained = entries.findIndex(entry => entry.id === activeId);
@@ -147,7 +165,7 @@ export function renderBlock(block, base = '/JaJaSite/') {
   if (b.type === 'heading') body = `<h${b.level || 3}>${e(b.text)}</h${b.level || 3}>`;
   if (b.type === 'list') { const tag = b.ordered ? 'ol' : 'ul'; body = `<${tag}>${b.items.map(t => `<li>${inline(t, base)}</li>`).join('')}</${tag}>`; }
   if (b.type === 'image') body = image(b);
-  if (b.type === 'youtube') { const url = youtubeEmbed(b.url); body = url ? `<figure><div class="editor-video"><iframe src="${e(url)}" title="${e(b.caption || 'Project video')}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${b.caption ? `<figcaption>${e(b.caption)}</figcaption>` : ''}</figure>` : ''; }
+  if (b.type === 'youtube') { const url = youtubeEmbed(b.url); body = url ? `<figure><div class="editor-video"><iframe src="${e(url)}" data-project-youtube="${e(url)}" data-youtube-playback-rate="${e(b.playbackRate ?? 1)}" title="${e(b.caption || 'Project video')}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${b.caption ? `<figcaption>${e(b.caption)}</figcaption>` : ''}</figure>` : ''; }
   if (b.type === 'gallery') body = `<div class="editor-gallery">${b.images.map(image).join('')}</div>`;
   if (b.type === 'imageText') body = `<div class="editor-image-text">${image(b)}<div>${richText(b.text, base)}</div></div>`;
   if (b.type === 'divider') body = '<hr>';
@@ -190,7 +208,7 @@ export function validateSections(sections) {
       if (b.type === 'list') { array(b.items, 'List items', 300); b.items.forEach(i => text(i, 'List item', 5000)); flag(b.ordered, 'Numbered list'); }
       if (['image', 'imageText'].includes(b.type)) imageFields(b);
       if (b.type === 'gallery') { array(b.images, 'Gallery images', 30); b.images.forEach(imageFields); }
-      if (b.type === 'youtube') { if (b.url && !youtubeEmbed(b.url)) fail('Enter a valid YouTube video or playlist URL.'); text(b.caption ?? '', 'Caption', 2000); }
+      if (b.type === 'youtube') { if (b.url && !youtubeEmbed(b.url)) fail('Enter a valid YouTube video or playlist URL.'); text(b.caption ?? '', 'Caption', 2000); if (b.playbackRate !== undefined && ![0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(b.playbackRate)) fail('Invalid YouTube playback speed.'); }
     }
   }
   return sections;
@@ -203,6 +221,7 @@ export function validateMetadata(m) {
   text(m.coverPosition ?? 'center', 'Cover position', 50);
   if (!/^(center|top|bottom|left|right|\d{1,3}% \d{1,3}%)$/.test(m.coverPosition || 'center')) fail('Invalid cover focal point.');
   if (m.youtubeUrl && !youtubeEmbed(m.youtubeUrl)) fail('Invalid project YouTube URL.');
+  if (m.youtubePlaybackRate !== undefined && ![0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(m.youtubePlaybackRate)) fail('Invalid project YouTube playback speed.');
   for (const k of ['featured', 'showOnHome', 'draft']) flag(m[k], k);
   if (!Number.isFinite(m.order) || m.order < 0 || m.order > 100000) fail('Invalid project order.');
   return m;
@@ -229,6 +248,7 @@ export function validateHome(h) {
     identity(s.id, seen); text(s.projectId, 'Project ID', 150, true); flag(s.visible, 'Slide visibility');
     for (const k of ['headline', 'subtitle', 'category', 'focus']) text(s[k], `Slide ${k}`, 2000);
     one(s.mediaType, ['project', 'image', 'video', 'youtube'], 'media type');
+    if (s.playbackRate !== undefined && ![0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(s.playbackRate)) fail('Invalid YouTube playback speed.');
     if (s.poster) url(s.poster, 'Video thumbnail', true);
     if (s.toolbarTitle !== undefined) text(s.toolbarTitle, 'Toolbar project title', 2000);
     if (s.mediaType === 'youtube') { if (!youtubeEmbed(s.mediaUrl)) fail('Invalid Spotlight YouTube URL.'); } else url(s.mediaUrl, 'Slide media', true);

@@ -35,6 +35,7 @@ const posts = defineCollection({
     showOnHome: z.boolean().default(false),
     order: z.number().default(100),
     youtubeUrl: z.string().url().optional(),
+    youtubePlaybackRate: z.union([z.literal(0.25), z.literal(0.5), z.literal(0.75), z.literal(1), z.literal(1.25), z.literal(1.5), z.literal(1.75), z.literal(2)]).default(1),
     youtubeLabel: z.string().optional(),
     resources: z.array(z.object({ label: z.string(), url: z.string().url() })).default([]),
     gallery: z.array(z.object({ url: z.string().url(), alt: z.string(), caption: z.string().optional() })).default([]),

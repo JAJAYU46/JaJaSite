@@ -41,7 +41,7 @@ export function localEditorPlugin({ root = process.cwd(), base = '/JaJaSite/' } 
           const session = cookie && sessions.get(cookie);
           const authenticated = session && session.expires > Date.now();
           for (const [key, s] of sessions) if (s.expires <= Date.now()) sessions.delete(key);
-          if (req.method === 'GET' && route === 'session') return send(res, 200, { authenticated: !!authenticated, csrf: authenticated ? session.csrf : undefined, configured: !!await credentials() });
+          if (req.method === 'GET' && route === 'session') return send(res, 200, { authenticated: !!authenticated, csrf: authenticated ? session.csrf : undefined, configured: !!await credentials(), capabilities: storage.capabilities });
           if (req.method === 'POST' && route === 'login') {
             const config = await credentials();
             if (!config) return send(res, 503, { error: 'Run pnpm editor:setup in the project directory first.' });

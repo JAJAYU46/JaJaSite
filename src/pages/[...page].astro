@@ -26,7 +26,7 @@ const more = projects.filter(p => p.data.showOnHome && !featured.some(f => f.id 
 
 // Spotlight copy is editorial; project titles and real image galleries stay in the collection.
 // Add a videoPath only when an actual local clip has been supplied under public/.
-const spotlightDefinitions = home.spotlight.slides.map(entry => ({ poster: '', toolbarTitle: '', ...entry })).filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
+const spotlightDefinitions = home.spotlight.slides.map(entry => ({ poster: '', toolbarTitle: '', playbackRate: 1, ...entry })).filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
 const spotlightSettings = { captionDelay: 3, ...home.spotlight };
 const publicDirectory = resolve('public');
 function spotlightMedia(path?: string | null, allowExternal = true): string | undefined {
@@ -126,7 +126,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
                 {project.video && <video autoplay muted loop playsinline preload="none" poster={project.image} aria-hidden="true" tabindex="-1" data-cinematic-video>
                   <source data-cinematic-src={project.video} type={project.video.endsWith('.webm') ? 'video/webm' : 'video/mp4'} />
                 </video>}
-                {project.youtube && <iframe class="cinematic-youtube" data-cinematic-youtube={project.youtube} title={`${project.subtitle} — video`} allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1" aria-hidden="true"></iframe>}
+                {project.youtube && <iframe class="cinematic-youtube" data-cinematic-youtube={project.youtube} data-cinematic-playback-rate={project.playbackRate} title={`${project.subtitle} — video`} allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1" aria-hidden="true"></iframe>}
               </div>
               <div class="cinematic-overlay" aria-hidden="true"></div>
               <p class="cinematic-media-note" data-cinematic-media-note hidden={!!project.image}>Project imagery not yet available</p>
@@ -198,6 +198,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
   document.addEventListener('astro:page-load', setupHeroBackground);
   // Adapt the official YouTube IFrame API to the same controls as local video.
   interface SpotlightPlayer {
+    getAvailablePlaybackRates(): number[]; getPlaybackRate(): number; setPlaybackRate(rate: number): void;
     mute(): void; unMute(): void; playVideo(): void; pauseVideo(): void;
     seekTo(time: number, allowSeekAhead: boolean): void; destroy(): void;
   }
@@ -245,6 +246,15 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
     }
     set currentTime(time: number) { this.player?.seekTo?.(time, true); }
     load() { /* Loading is deferred until play is permitted. */ }
+    private applyPlaybackRate() {
+      if (!this.player) return;
+      try {
+        const requested = Number(this.iframe.dataset.cinematicPlaybackRate ?? 1);
+        const supported = this.player.getAvailablePlaybackRates();
+        const rate = supported.includes(requested) ? requested : 1;
+        if (this.player.getPlaybackRate() !== rate) this.player.setPlaybackRate(rate);
+      } catch { /* A speed limitation must not prevent playback. */ }
+    }
     async play() {
       const generation = ++this.generation;
       if (!this.ready) this.ready = this.initialize().catch(error => { this.ready = undefined; throw error; });
@@ -252,6 +262,7 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
       if (this.destroyed || generation !== this.generation) return;
       this.player?.mute?.();
       this.silent = true;
+      this.applyPlaybackRate();
       this.player?.playVideo?.();
     }
     pause() {
@@ -275,9 +286,10 @@ const heroBackground = resolveHeroBackground(home.hero, import.meta.env.BASE_URL
           this.dispatchEvent(new Event('error'));
         }, 15000);
         this.player = new api.Player(this.iframe, { events: {
-          onReady: () => { clearTimeout(timeout); this.player?.mute?.(); resolve(); },
+          onReady: () => { clearTimeout(timeout); this.player?.mute?.(); this.applyPlaybackRate(); resolve(); },
           onStateChange: event => {
             this.paused = event.data !== 1;
+            if (event.data === 1 || event.data === 5) this.applyPlaybackRate();
             this.dispatchEvent(new Event(this.paused ? 'pause' : 'playing'));
           },
           onAutoplayBlocked: () => {

@@ -21,7 +21,7 @@
   },
   "spotlight": {
     "eyebrow": "JAJA / ENGINEERING PORTFOLIO",
-    "title": "Projects I've Built.",
+    "title": "Spotlight Robotics System I've Built.",
     "description": "Selected work in robotics, perception, and autonomous systems.",
     "badge": "PROJECT SPOTLIGHT",
     "slides": [
@@ -31,7 +31,7 @@
         "category": "ROBOTIC PERCEPTION / RESEARCH",
         "headline": "Next-Best-View Algorithm Development",
         "focus": "RGB-D perception · Viewpoint planning · Robotic manipulation",
-        "subtitle": "",
+        "subtitle": "Autonomous Tomato Harvesting Robot with Next-Best-View Planning ",
         "mediaType": "image",
         "mediaUrl": "assets/images/summit.jpg",
         "visible": true
@@ -46,7 +46,7 @@
         "mediaType": "youtube",
         "mediaUrl": "https://youtu.be/6IRhM7jnC5A?si=zpMp87LYc4GMfQM-",
         "visible": true,
-        "poster": "uploads/879fe557-d815-406c-97c1-252fccf787db.jpg",
+        "poster": "uploads/b85ad28d-b143-4c74-a350-f30f62013539.jpg",
         "toolbarTitle": ""
       },
       {
@@ -56,9 +56,10 @@
         "headline": "Exploring spaces autonomously.",
         "focus": "Target recognition · Exploration · Path planning",
         "subtitle": "",
-        "mediaType": "project",
-        "mediaUrl": "",
-        "visible": true
+        "mediaType": "youtube",
+        "mediaUrl": "https://youtu.be/8V2RxQ7iVGw",
+        "visible": true,
+        "poster": "uploads/879fe557-d815-406c-97c1-252fccf787db.jpg"
       }
     ],
     "captionDelay": 1

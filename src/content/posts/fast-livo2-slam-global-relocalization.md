@@ -25,7 +25,7 @@
   "editorSections": [
     {
       "id": "d1c8980d-4796-4aaa-92c3-7742e89f2820",
-      "title": "New Section",
+      "title": "System DEMO",
       "visible": true,
       "blocks": [
         {
@@ -38,7 +38,7 @@
           "src": "",
           "alt": "",
           "caption": "",
-          "url": "https://youtu.be/Jo3_qvuYUwE",
+          "url": "https://youtu.be/6IRhM7jnC5A",
           "images": [],
           "layout": "full",
           "ratio": "50/50",
