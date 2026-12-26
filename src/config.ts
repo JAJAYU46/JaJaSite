@@ -41,6 +41,7 @@ export function getAssetUrl(path: string | null | undefined): string {
     return path;
   }
   const base = import.meta.env.BASE_URL; // e.g. "/casper/" or "/"
+  if (path.startsWith(`${base.replace(/\/$/, '')}/`)) return path;
   const cleanPath = path.replace(/^\//, '');
   return `${base.replace(/\/$/, '')}/${cleanPath}`;
 }

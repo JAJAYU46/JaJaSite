@@ -1,0 +1,7 @@
+---
+import { renderSections } from '../../editor/model.mjs';
+import type { Section } from '../../editor/model.mjs';
+import '../../styles/content-blocks.css';
+interface Props { sections: Section[]; }
+---
+<Fragment set:html={renderSections(Astro.props.sections, import.meta.env.BASE_URL)} />

@@ -1,6 +1,7 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro';
-import { Content } from '../data/about.md';
+import { Content, frontmatter } from '../data/about.md';
 import PortfolioLinks from '../components/PortfolioLinks.astro';
+import ContentSections from '../components/editor/ContentSections.astro';
 ---
-<PageLayout title="About Me" description="Meet Chia-Jung Yu (JaJa), an incoming Boston University robotics master's student with a Bio-Mechatronics Engineering background."><Content /><PortfolioLinks /></PageLayout>
+<PageLayout title={frontmatter.editorTitle || 'About Me'} description="Meet Chia-Jung Yu (JaJa), an incoming Boston University robotics master's student with a Bio-Mechatronics Engineering background.">{frontmatter.editorSections ? <ContentSections sections={frontmatter.editorSections} /> : <Content />}<PortfolioLinks /></PageLayout>

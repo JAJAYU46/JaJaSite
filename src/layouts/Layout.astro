@@ -87,5 +87,6 @@ const bodyClass = current === 'home' ? 'home-template' : `${current || 'page'}-t
 
     <!-- Subscribe Modal overlay -->
     {SITE_CONFIG.subscribers && <SubscribeModal />}
+    {import.meta.env.DEV && <script is:inline type="module" src={getAssetUrl('/src/editor/client.ts')}></script>}
 </body>
 </html>

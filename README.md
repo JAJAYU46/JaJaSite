@@ -192,4 +192,6 @@ If you customized configurations (e.g., in `src/config.ts`) or added custom cont
 
 ## 📝 License
 
+For the local inline visual editor, start with [docs/INLINE_EDITOR.md](docs/INLINE_EDITOR.md). Run `pnpm editor:setup`, start Astro on localhost, and open `/JaJaSite/?edit=1`. Editing and file uploads are development-only; the public site remains static.
+
 Distributed under the MIT License. Same license as original Casper theme by the Ghost Foundation.

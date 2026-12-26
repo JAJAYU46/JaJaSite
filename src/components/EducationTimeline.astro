@@ -1,10 +1,11 @@
 ---
 import { timeline } from '../data/portfolio';
 import PortfolioIcon from './PortfolioIcon.astro';
+import home from '../data/home.json';
 ---
 <section class="journey" aria-labelledby="journey-title">
-  <div class="section-caption"><h2 id="journey-title">Education &amp; Key Experience</h2></div>
-  <ol class="education-timeline">
+  <div class="section-caption"><h2 id="journey-title">{home.timelineTitle}</h2></div>
+  <ol class="education-timeline" style={{ '--timeline-count': Math.max(1, timeline.length) }}>
     {timeline.map((item, index) => <li class:list={{ 'is-upcoming': index === timeline.length - 1 }}><span class="timeline-node"><PortfolioIcon name={item.icon} /></span><span class="timeline-dot" aria-hidden="true"></span><p class="timeline-date">{item.date}</p><h3>{item.title}</h3><p>{item.detail}</p></li>)}
   </ol>
 </section>

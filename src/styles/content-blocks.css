@@ -1,0 +1,35 @@
+/* Structured content only; existing Markdown and public page spacing are unchanged. */
+.content-section { min-width:0; }
+.post-template .post-full-content .content-section + .content-section > h2 { border-top:1px solid var(--border); margin-top:25px; }
+.content-block { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.content-block figure { margin:1.5em 0; min-width:0; }
+.content-block img { display:block; max-width:100%; width:100%; height:auto; object-fit:contain; }
+.content-block figcaption { margin-top:.7em; color:var(--text-secondary,#aac2cd); font-size:.85em; text-align:center; }
+.content-block pre { overflow:auto; max-width:100%; white-space:pre; }
+.content-block.size-small { max-width:380px; }
+.content-block.size-medium { max-width:700px; }
+.content-block.align-center { margin-inline:auto; }
+.content-block.align-right { margin-left:auto; }
+.content-block.align-left { margin-right:auto; }
+.content-block.layout-center { max-width:850px; margin-inline:auto; }
+.content-block.layout-left { margin-right:auto; max-width:70%; }
+.content-block.layout-right { margin-left:auto; max-width:70%; }
+.content-block.aspect-square img { aspect-ratio:1; }
+.content-block.aspect-video img { aspect-ratio:16/9; }
+.content-block.aspect-portrait img { aspect-ratio:3/4; }
+.editor-image-text { display:grid; grid-template-columns:var(--image-column,1fr) var(--text-column,1fr); align-items:start; gap:28px; }
+.editor-image-text>* { min-width:0; }
+.layout-imageRight .editor-image-text { grid-template-columns:var(--text-column,1fr) var(--image-column,1fr); }
+.layout-imageRight .editor-image-text figure { order:2; }
+.layout-above .editor-image-text,.layout-below .editor-image-text { display:flex; flex-direction:column; }
+.layout-below .editor-image-text figure { order:2; }
+.editor-gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.layout-gallery3 .editor-gallery { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.editor-video { position:relative; aspect-ratio:16/9; width:100%; }
+.editor-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+@media(max-width:700px) {
+  .editor-image-text,.layout-imageRight .editor-image-text { grid-template-columns:1fr; gap:12px; }
+  .layout-imageRight .editor-image-text figure { order:0; }
+  .editor-gallery,.layout-gallery3 .editor-gallery { grid-template-columns:1fr; }
+  .content-block.layout-left,.content-block.layout-right { max-width:100%; }
+}

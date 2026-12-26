@@ -1,0 +1,165 @@
+// Shared by the local write API, the browser editor, and the static renderer.
+export const blockTypes = ['paragraph', 'heading', 'list', 'image', 'youtube', 'gallery', 'imageText', 'divider', 'code'];
+export const layouts = ['full', 'center', 'left', 'right', 'above', 'below', 'imageLeft', 'imageRight', 'gallery2', 'gallery3'];
+export const ratios = ['30/70', '40/60', '50/50', '60/40', '70/30'];
+export const icons = ['education', 'research', 'exchange', 'robotics', 'university'];
+export const categoryIds = ['robotics', 'software', 'embedded'];
+export function safeUrl(value, { media = false, empty = true } = {}) {
+  if (value === '' && empty) return true;
+  if (typeof value !== 'string' || value.length > 2500 || /[\u0000-\u0020<>"`\\]/.test(value)) return false;
+  if (/^https:\/\//i.test(value)) {
+    try { const u = new URL(value); return !!u.hostname && !u.username && !u.password; } catch { return false; }
+  }
+  if (!media && /^(mailto:[^@\s]+@[^@\s]+|#[\w-]+)$/.test(value)) return true;
+  if (/^[\w/.-]+$/.test(value) && !value.startsWith('//') && !value.split('/').some(p => p === '..' || p === '.')) return true;
+  return false;
+}
+export function youtubeEmbed(value) {
+  if (!value) return null;
+  try {
+    const u = new URL(value);
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    const host = u.hostname.replace(/^www\./, '');
+    if (!['youtu.be', 'youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) return null;
+    const id = host === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') || (/^\/(embed|shorts)\//.test(u.pathname) ? u.pathname.split('/')[2] : null);
+    if (id && /^[\w-]{11}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
+    const list = u.searchParams.get('list');
+    if (list && /^[\w-]{1,100}$/.test(list)) return `https://www.youtube-nocookie.com/embed/videoseries?list=${list}`;
+  } catch { /* Invalid input never becomes iframe HTML. */ }
+  return null;
+}
+export function escapeHtml(value = '') {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+export function assetUrl(value, base = '/JaJaSite/') {
+  if (!value) return '';
+  if (/^https:\/\//i.test(value) || value.startsWith('#') || value.startsWith('mailto:')) return value;
+  const prefix = base.replace(/\/$/, '') + '/';
+  return value.startsWith(prefix) ? value : prefix + value.replace(/^\//, '');
+}
+// A deliberately small Markdown dialect. Raw HTML is always text, never executable.
+function inline(text, base) {
+  const tokens = [];
+  const token = html => `\u0000${tokens.push(html) - 1}\u0000`;
+  let s = text.replace(/`([^`\n]+)`/g, (_, code) => token(`<code>${escapeHtml(code)}</code>`));
+  s = s.replace(/(!?)\[([^\]\n]*)\]\(([^\s)]+)\)/g, (all, image, label, url) => {
+    if (!safeUrl(url, { media: !!image, empty: false })) return all;
+    const href = escapeHtml(assetUrl(url, base));
+    return token(image ? `<img src="${href}" alt="${escapeHtml(label)}" loading="lazy">` : `<a href="${href}"${url.startsWith('https:') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(label)}</a>`);
+  });
+  s = escapeHtml(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_([^_\n]+)_/g, '<em>$1</em>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
+}
+export function richText(markdown = '', base = '/JaJaSite/') {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let out = '', paragraph = [], list = '', fence = false, code = [];
+  const flushParagraph = () => { if (paragraph.length) out += `<p>${paragraph.map(s => inline(s, base)).join('<br>')}</p>`; paragraph = []; };
+  const closeList = () => { if (list) out += `</${list}>`; list = ''; };
+  for (const line of lines) {
+    if (/^```/.test(line)) {
+      flushParagraph(); closeList();
+      if (fence) { out += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`; code = []; }
+      fence = !fence; continue;
+    }
+    if (fence) { code.push(line); continue; }
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    const item = /^\s*(?:([-*+])|\d+[.)])\s+(.+)$/.exec(line);
+    if (!line.trim()) { flushParagraph(); closeList(); }
+    else if (heading) { flushParagraph(); closeList(); const level = Math.max(3, heading[1].length); out += `<h${level}>${inline(heading[2], base)}</h${level}>`; }
+    else if (item) { flushParagraph(); const tag = item[1] ? 'ul' : 'ol'; if (list !== tag) { closeList(); out += `<${tag}>`; list = tag; } out += `<li>${inline(item[2], base)}</li>`; }
+    else { closeList(); paragraph.push(line); }
+  }
+  flushParagraph(); closeList();
+  if (fence) out += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
+  return out;
+}
+export function renderBlock(block, base = '/JaJaSite/') {
+  const e = escapeHtml, b = block;
+  const image = item => item.src ? `<figure><img src="${e(assetUrl(item.src, base))}" alt="${e(item.alt)}" loading="lazy" style="object-position:${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 50)}%">${item.caption ? `<figcaption>${e(item.caption)}</figcaption>` : ''}</figure>` : '';
+  let body = '';
+  if (b.type === 'paragraph') body = richText(b.text, base);
+  if (b.type === 'heading') body = `<h${b.level || 3}>${e(b.text)}</h${b.level || 3}>`;
+  if (b.type === 'list') { const tag = b.ordered ? 'ol' : 'ul'; body = `<${tag}>${b.items.map(t => `<li>${inline(t, base)}</li>`).join('')}</${tag}>`; }
+  if (b.type === 'image') body = image(b);
+  if (b.type === 'youtube') { const url = youtubeEmbed(b.url); body = url ? `<figure><div class="editor-video"><iframe src="${e(url)}" title="${e(b.caption || 'Project video')}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${b.caption ? `<figcaption>${e(b.caption)}</figcaption>` : ''}</figure>` : ''; }
+  if (b.type === 'gallery') body = `<div class="editor-gallery">${b.images.map(image).join('')}</div>`;
+  if (b.type === 'imageText') body = `<div class="editor-image-text">${image(b)}<div>${richText(b.text, base)}</div></div>`;
+  if (b.type === 'divider') body = '<hr>';
+  if (b.type === 'code') body = `<pre><code class="language-${e(b.language || 'text')}">${e(b.text)}</code></pre>`;
+  const ratio = (b.ratio || '50/50').split('/').map(Number);
+  return `<div class="content-block layout-${e(b.layout || 'full')} size-${e(b.size || 'large')} aspect-${e(b.aspect || 'natural')} align-${e(b.align || 'center')}" data-content-block="${e(b.id)}" style="--image-column:${ratio[0]}fr;--text-column:${ratio[1]}fr">${body}</div>`;
+}
+export function renderSections(sections, base = '/JaJaSite/') {
+  return sections.filter(s => s.visible !== false).map(s => `<section class="content-section" data-content-section="${escapeHtml(s.id)}">${s.title ? `<h2>${escapeHtml(s.title)}</h2>` : ''}${s.blocks.map(b => renderBlock(b, base)).join('')}</section>`).join('');
+}
+export function newBlock(type, id) {
+  return { id, type, text: '', level: 3, items: [], ordered: false, src: '', alt: '', caption: '', url: '', images: [], layout: type === 'gallery' ? 'gallery2' : type === 'imageText' ? 'imageLeft' : 'full', ratio: '50/50', align: 'center', size: 'large', aspect: 'natural', language: 'text', focalX: 50, focalY: 50 };
+}
+const fail = message => { throw new Error(message); };
+const object = (v, label) => { if (!v || typeof v !== 'object' || Array.isArray(v)) fail(`${label} must be an object.`); };
+const text = (v, label, max = 500, required = false) => { if (typeof v !== 'string' || v.length > max || (required && !v.trim())) fail(`${label} must be ${required ? 'nonempty ' : ''}text (up to ${max} characters).`); };
+const one = (v, options, label) => { if (!options.includes(v)) fail(`Invalid ${label}.`); };
+const url = (v, label, media = false) => { if (!safeUrl(v, { media })) fail(`Invalid ${label}; use HTTPS or a local site path.`); };
+const flag = (v, label) => { if (typeof v !== 'boolean') fail(`${label} must be true or false.`); };
+const array = (v, label, max = 100) => { if (!Array.isArray(v) || v.length > max) fail(`${label} exceeds its limit or is not a list.`); };
+function identity(v, seen) { text(v, 'ID', 100, true); if (!/^[\w-]+$/.test(v) || seen.has(v)) fail('Every ID must be unique and contain only letters, numbers, - or _.'); seen.add(v); }
+function imageFields(b) {
+  url(b.src, 'image source', true); text(b.alt, 'image alternative text', 1000); text(b.caption ?? '', 'caption', 2000);
+  for (const key of ['focalX', 'focalY']) if (b[key] !== undefined && (!Number.isFinite(b[key]) || b[key] < 0 || b[key] > 100)) fail('Focal point must be between 0 and 100.');
+}
+export function validateSections(sections) {
+  array(sections, 'Sections', 80); const seen = new Set(); let count = 0;
+  for (const s of sections) {
+    object(s, 'Section'); identity(s.id, seen); text(s.title, 'Section title', 300); flag(s.visible, 'Section visibility'); array(s.blocks, 'Blocks', 200);
+    for (const b of s.blocks) {
+      if (++count > 800) fail('Too many blocks.'); object(b, 'Block'); identity(b.id, seen); one(b.type, blockTypes, 'block type');
+      if (b.layout !== undefined) one(b.layout, layouts, 'layout');
+      if (b.ratio !== undefined) one(b.ratio, ratios, 'column ratio');
+      if (b.align !== undefined) one(b.align, ['left', 'center', 'right'], 'alignment');
+      if (b.size !== undefined) one(b.size, ['small', 'medium', 'large'], 'size');
+      if (b.aspect !== undefined) one(b.aspect, ['natural', 'square', 'video', 'portrait'], 'aspect ratio');
+      if (['paragraph', 'heading', 'code', 'imageText'].includes(b.type)) text(b.text, 'Block text', 50000);
+      if (b.type === 'heading') one(b.level, [3, 4, 5, 6], 'heading level');
+      if (b.type === 'code') { text(b.language ?? 'text', 'Code language', 30); if (!/^[\w+-]*$/.test(b.language || 'text')) fail('Invalid code language.'); }
+      if (b.type === 'list') { array(b.items, 'List items', 300); b.items.forEach(i => text(i, 'List item', 5000)); flag(b.ordered, 'Numbered list'); }
+      if (['image', 'imageText'].includes(b.type)) imageFields(b);
+      if (b.type === 'gallery') { array(b.images, 'Gallery images', 30); b.images.forEach(imageFields); }
+      if (b.type === 'youtube') { if (b.url && !youtubeEmbed(b.url)) fail('Enter a valid YouTube video or playlist URL.'); text(b.caption ?? '', 'Caption', 2000); }
+    }
+  }
+  return sections;
+}
+export function validateMetadata(m) {
+  object(m, 'Project metadata');
+  text(m.title, 'Project title', 300, true); text(m.description, 'Description', 3000); one(m.projectCategory, categoryIds, 'category');
+  array(m.technologies, 'Technologies', 80); m.technologies.forEach(t => text(t, 'Technology', 100, true));
+  url(m.cover, 'Cover', true); text(m.coverAlt, 'Cover alternative text', 1000);
+  text(m.coverPosition ?? 'center', 'Cover position', 50);
+  if (!/^(center|top|bottom|left|right|\d{1,3}% \d{1,3}%)$/.test(m.coverPosition || 'center')) fail('Invalid cover focal point.');
+  if (m.youtubeUrl && !youtubeEmbed(m.youtubeUrl)) fail('Invalid project YouTube URL.');
+  for (const k of ['featured', 'showOnHome', 'draft']) flag(m[k], k);
+  if (!Number.isFinite(m.order) || m.order < 0 || m.order > 100000) fail('Invalid project order.');
+  return m;
+}
+export function validateHome(h) {
+  object(h, 'Homepage'); object(h.hero, 'Hero');
+  for (const key of ['eyebrow', 'headline', 'name', 'description', 'portraitCaption']) text(h.hero[key], `Hero ${key}`, 3000);
+  imageFields({ src: h.hero.portrait, alt: h.hero.portraitAlt, focalX: h.hero.focalX, focalY: h.hero.focalY });
+  array(h.hero.buttons, 'Hero buttons', 12); const seen = new Set();
+  h.hero.buttons.forEach(b => { identity(b.id, seen); text(b.label, 'Button label', 100, true); url(b.url, 'Button URL'); flag(b.visible, 'Button visibility'); });
+  for (const key of ['eyebrow', 'title', 'description', 'badge']) text(h.spotlight[key], `Spotlight ${key}`, 2000);
+  array(h.spotlight.slides, 'Spotlight slides', 30);
+  h.spotlight.slides.forEach(s => {
+    identity(s.id, seen); text(s.projectId, 'Project ID', 150, true); flag(s.visible, 'Slide visibility');
+    for (const k of ['headline', 'subtitle', 'category', 'focus']) text(s[k], `Slide ${k}`, 2000);
+    one(s.mediaType, ['project', 'image', 'video', 'youtube'], 'media type');
+    if (s.mediaType === 'youtube') { if (!youtubeEmbed(s.mediaUrl)) fail('Invalid Spotlight YouTube URL.'); } else url(s.mediaUrl, 'Slide media', true);
+    if (s.mediaType === 'video' && (s.mediaUrl.startsWith('https:') || !/\.(mp4|webm)$/i.test(s.mediaUrl))) fail('Choose an existing local MP4 or WebM video.');
+  });
+  text(h.timelineTitle, 'Timeline heading', 300); array(h.timeline, 'Timeline', 40);
+  h.timeline.forEach(t => { identity(t.id, seen); for (const k of ['date', 'title', 'detail']) text(t[k], `Timeline ${k}`, 1000); one(t.icon, icons, 'timeline icon'); flag(t.visible, 'Timeline visibility'); });
+  for (const key of ['eyebrow', 'title']) text(h.featured[key], `Featured ${key}`, 300);
+  array(h.featured.projects, 'Featured projects', 40); const featuredIds = new Set();
+  h.featured.projects.forEach(p => { identity(p.projectId, featuredIds); for (const k of ['title', 'description']) text(p[k], `Featured ${k}`, 3000); url(p.cover, 'Featured cover', true); flag(p.visible, 'Featured visibility'); });
+  return h;
+}

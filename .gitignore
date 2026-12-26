@@ -1,6 +1,7 @@
 # Astro build artifacts and cache
 dist/
 .astro/
+.jaja-editor/
 
 # Dependencies
 node_modules/

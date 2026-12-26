@@ -1,6 +1,8 @@
 import { defineCollection, reference } from 'astro:content';
 import { z } from 'astro/zod';
 import { glob } from 'astro/loaders';
+import { validateSections } from './editor/model.mjs';
+import type { Section } from './editor/model.mjs';
 
 const posts = defineCollection({
   loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './src/content/posts' }),
@@ -41,6 +43,7 @@ const posts = defineCollection({
     coverPosition: z.string().default('center'),
     dateLabel: z.string().optional(),
     dateVerified: z.boolean().default(true),
+    editorSections: z.custom<Section[]>(value => { try { validateSections(value); return true; } catch { return false; } }, 'Invalid editor sections').optional(),
   }),
 });
 

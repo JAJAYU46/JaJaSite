@@ -13,33 +13,33 @@ import OceanWaves from '../components/OceanWaves.astro';
 import { getAssetUrl } from '../config';
 import { portfolio, sortProjects } from '../data/portfolio';
 import { youtubeEmbed } from '../utils/youtube';
+import home from '../data/home.json';
 export function getStaticPaths() { return [{ params: {page: undefined} }]; }
 const projects = (await getCollection('posts', ({data}) => !data.draft && !!data.projectCategory)).sort(sortProjects);
-const featured = projects.filter(p => p.data.featured).sort((a,b) => (a.data.featuredOrder ?? 100) - (b.data.featuredOrder ?? 100)).slice(0,3);
+const featured = home.featured.projects.filter(entry => entry.visible).flatMap(entry => {
+  const post = projects.find(p => p.id === entry.projectId);
+  return post ? [{ ...post, data: { ...post.data, title: entry.title || post.data.title, description: entry.description || post.data.description, cover: entry.cover || post.data.cover } }] : [];
+});
 const more = projects.filter(p => p.data.showOnHome && !featured.some(f => f.id === p.id)).slice(0, portfolio.homeProjectCount);
 
 // Spotlight copy is editorial; project titles and real image galleries stay in the collection.
 // Add a videoPath only when an actual local clip has been supplied under public/.
-const spotlightDefinitions = [
-  { id: 'autonomous-tomato-harvesting', category: 'ROBOTIC PERCEPTION / RESEARCH', headline: 'Teaching robots where to look next.', focus: 'RGB-D perception · Viewpoint planning · Robotic manipulation', videoPath: '' },
-  { id: 'fast-livo2-slam-global-relocalization', category: 'SLAM / GLOBAL RELOCALIZATION', headline: 'Mapping the world. Finding our way back.', focus: 'Loop closure · Map-based relocalization · System integration', videoPath: '' },
-  { id: 'autonomous-navigation-object-search', category: 'AUTONOMOUS ROBOTICS / NAVIGATION', headline: 'Exploring spaces autonomously.', focus: 'Target recognition · Exploration · Path planning', videoPath: '' },
-];
+const spotlightDefinitions = home.spotlight.slides.filter(entry => entry.visible && projects.some(p => p.id === entry.projectId));
 const publicDirectory = resolve('public');
 function spotlightMedia(path?: string | null, allowExternal = true): string | undefined {
   if (!path) return undefined;
   if (/^https:\/\//.test(path)) return allowExternal ? path : undefined;
-  const file = resolve(publicDirectory, path.replace(/^\/+/, ''));
+  const local = path.startsWith(import.meta.env.BASE_URL) ? path.slice(import.meta.env.BASE_URL.length) : path.replace(/^\/+/, '');
+  const file = resolve(publicDirectory, local);
   const localPath = relative(publicDirectory, file);
   if (localPath.startsWith('..') || !existsSync(file) || !statSync(file).isFile()) return undefined;
-  return getAssetUrl(path);
+  return getAssetUrl(local);
 }
 const spotlightProjects = spotlightDefinitions.map(definition => {
-  const project = projects.find(project => project.id === definition.id);
-  if (!project) throw new Error(`Spotlight project is missing: ${definition.id}`);
-  const video = spotlightMedia(definition.videoPath, false);
+  const project = projects.find(project => project.id === definition.projectId)!;
+  const video = definition.mediaType === 'video' ? spotlightMedia(definition.mediaUrl, false) : undefined;
   const imageSources = [
-    { url: project.data.cover, alt: project.data.coverAlt || project.data.title },
+    { url: definition.mediaType === 'image' ? definition.mediaUrl : project.data.cover, alt: project.data.coverAlt || project.data.title },
     ...project.data.gallery.map(image => ({ url: image.url, alt: image.alt })),
   ];
   const images = imageSources.flatMap(image => {
@@ -48,12 +48,12 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
   }).filter((image, index, all) => all.findIndex(other => other.src === image.src) === index);
   return {
     ...definition,
-    subtitle: project.data.title,
+    subtitle: definition.subtitle || project.data.title,
     images,
     image: images[0]?.src,
     position: project.data.coverPosition,
     video,
-    youtube: definition.id === 'autonomous-tomato-harvesting' ? youtubeEmbed(project.data.youtubeUrl) : null,
+    youtube: definition.mediaType === 'youtube' ? youtubeEmbed(definition.mediaUrl) : null,
     link: getAssetUrl(`/${project.id}/`),
   };
 });
@@ -74,22 +74,23 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
 
         <!-- 左邊：原本的自我介紹 -->
         <div class="hero-copy">
-          <p class="eyebrow">ROBOTICS · SOFTWARE · AUTONOMY</p>
-          <h1>Hi, I'm <span>Chia-Jung Yu.</span></h1>
-          <p class="hero-description">I'm an incoming M.S. Robotics student at Boston University with a background in Bio-Mechatronics Engineering at National Taiwan University. I enjoy building autonomous robotic systems, from perception and SLAM to real-world software integration.</p>
-          <div class="hero-actions"></div>
+          <p class="eyebrow">{home.hero.eyebrow}</p>
+          <h1>{home.hero.headline} <span>{home.hero.name}</span></h1>
+          <p class="hero-description">{home.hero.description}</p>
+          <div class="hero-actions">{home.hero.buttons.filter(button => button.visible).map((button,index) => <a class:list={['pill', { primary: index === 0 }]} href={getAssetUrl(button.url)}>{button.label}</a>)}</div>
         </div>
 
         <!-- 右邊：個人照片 -->
         <div class="hero-portrait">
           <div class="portrait-frame">
             <img
-              src={`${import.meta.env.BASE_URL}images/JaJaProfilePhoto2_new.png`}
-              alt="Chia-Jung Yu"
+              src={getAssetUrl(home.hero.portrait)}
+              style={{ objectPosition: `${home.hero.focalX}% ${home.hero.focalY}%` }}
+              alt={home.hero.portraitAlt}
             />
           </div>
           <span class="portrait-caption">
-            CHIA-JUNG YU / ROBOTICS ENGINEER
+            {home.hero.portraitCaption}
           </span>
         </div>
 
@@ -103,13 +104,13 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     <section class="cinematic-spotlight" aria-labelledby="cinematic-title" aria-roledescription="carousel">
       <div class="cinematic-container">
         <header class="cinematic-heading">
-          <p class="cinematic-eyebrow">JAJA / ENGINEERING PORTFOLIO</p>
-          <h2 id="cinematic-title">Projects I've Built.</h2>
-          <p class="cinematic-introduction">Selected work in robotics, perception, and autonomous systems.</p>
+          <p class="cinematic-eyebrow">{home.spotlight.eyebrow}</p>
+          <h2 id="cinematic-title">{home.spotlight.title}</h2>
+          <p class="cinematic-introduction">{home.spotlight.description}</p>
         </header>
 
         <div class="cinematic-stage">
-          <span class="cinematic-badge">PROJECT SPOTLIGHT</span>
+          <span class="cinematic-badge">{home.spotlight.badge}</span>
           {spotlightProjects.map((project, index) => (
             <article class="cinematic-slide" id={`cinematic-slide-${index + 1}`} data-cinematic-slide hidden={index !== 0} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${spotlightProjects.length}: ${project.subtitle}`}>
               <div class="cinematic-media" style={{ '--cinematic-position': project.position }}>
@@ -133,7 +134,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
             </article>
           ))}
 
-          <div class="cinematic-navigation">
+          <div class="cinematic-navigation" hidden={!spotlightProjects.length}>
             <div class="cinematic-progress" aria-label="Choose a project">
               {spotlightProjects.map((project, index) => <button type="button" class:list={['cinematic-progress-button', { 'is-active': index === 0 }]} data-cinematic-dot aria-label={`Show project ${index + 1}: ${project.subtitle}`} aria-controls={`cinematic-slide-${index + 1}`} aria-current={index === 0 ? 'true' : undefined}><span></span></button>)}
             </div>
@@ -155,7 +156,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
 
 
     <div class="outer"><div class="inner"><EducationTimeline />
-      <section class="portfolio-section" aria-labelledby="featured-title"><div class="section-heading"><div><p class="eyebrow">SELECTED WORK / 01—03</p><h2 id="featured-title">Featured Robotics Projects</h2></div><a class="text-link" href={getAssetUrl('/projects/')}>View all projects <span aria-hidden="true">→</span></a></div>
+      <section class="portfolio-section" aria-labelledby="featured-title"><div class="section-heading"><div><p class="eyebrow">{home.featured.eyebrow}</p><h2 id="featured-title">{home.featured.title}</h2></div><a class="text-link" href={getAssetUrl('/projects/')}>View all projects <span aria-hidden="true">→</span></a></div>
         <div class="featured-list">{featured.map((post,index) => <FeaturedProjectCard post={post} index={index} />)}</div>
       </section>
       <section class="portfolio-section more-projects" aria-labelledby="more-title"><div class="section-heading"><div><p class="eyebrow">MORE TO EXPLORE</p><h2 id="more-title">A wider engineering toolkit.</h2></div><a class="text-link" href={getAssetUrl('/projects/')}>View All Projects ↗</a></div><div class="post-feed standard-feed">{more.map(post => <PostCard post={post} />)}</div></section>
@@ -209,33 +210,34 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
     get muted() { return this.silent; }
     set muted(value: boolean) {
       this.silent = value;
-      if (value) this.player?.mute(); else this.player?.unMute();
+      if (value) this.player?.mute?.(); else this.player?.unMute?.();
       this.dispatchEvent(new Event('volumechange'));
     }
-    set currentTime(time: number) { this.player?.seekTo(time, true); }
+    set currentTime(time: number) { this.player?.seekTo?.(time, true); }
     load() { /* Loading is deferred until play is permitted. */ }
     async play() {
       const generation = ++this.generation;
       if (!this.ready) this.ready = this.initialize().catch(error => { this.ready = undefined; throw error; });
       await this.ready;
       if (this.destroyed || generation !== this.generation) return;
-      this.player?.mute();
+      this.player?.mute?.();
       this.silent = true;
-      this.player?.playVideo();
+      this.player?.playVideo?.();
     }
     pause() {
       this.generation++;
       this.paused = true;
-      this.player?.pauseVideo();
+      this.player?.pauseVideo?.();
       this.dispatchEvent(new Event('pause'));
     }
-    destroy() { this.destroyed = true; this.pause(); clearTimeout(this.readyTimeout); this.player?.destroy(); }
+    destroy() { this.destroyed = true; this.pause(); clearTimeout(this.readyTimeout); this.player?.destroy?.(); }
     private async initialize() {
       const api = await loadYouTubeAPI();
       if (this.destroyed) return;
       const url = new URL(this.iframe.dataset.cinematicYoutube!);
       const id = url.pathname.split('/').pop()!;
-      Object.entries({ enablejsapi: '1', autoplay: '0', mute: '1', playsinline: '1', controls: '0', loop: '1', playlist: id, rel: '0', origin: window.location.origin }).forEach(([key, value]) => url.searchParams.set(key, value));
+      Object.entries({ enablejsapi: '1', autoplay: '0', mute: '1', playsinline: '1', controls: '0', loop: '1', rel: '0', origin: window.location.origin }).forEach(([key, value]) => url.searchParams.set(key, value));
+      if (/^[\w-]{11}$/.test(id)) url.searchParams.set('playlist', id);
       this.iframe.src = url.href;
       await new Promise<void>((resolve, reject) => {
         const timeout = this.readyTimeout = window.setTimeout(() => {
@@ -243,7 +245,7 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
           this.dispatchEvent(new Event('error'));
         }, 15000);
         this.player = new api.Player(this.iframe, { events: {
-          onReady: () => { clearTimeout(timeout); this.player?.mute(); resolve(); },
+          onReady: () => { clearTimeout(timeout); this.player?.mute?.(); resolve(); },
           onStateChange: event => {
             this.paused = event.data !== 1;
             this.dispatchEvent(new Event(this.paused ? 'pause' : 'playing'));
@@ -498,13 +500,15 @@ const spotlightProjects = spotlightDefinitions.map(definition => {
       syncMedia();
     }, options);
     document.addEventListener('visibilitychange', syncMedia, options);
-    document.addEventListener('astro:before-swap', () => {
+    const disposeSpotlight = () => {
       disposed = true;
       observer.disconnect();
       states.forEach(state => { stopTimer(state); resetVideo(state); if (state.video instanceof YouTubeBackground) state.video.destroy(); });
       listeners.abort();
       delete root.dataset.cinematicReady;
-    }, { once: true });
+    };
+    root.addEventListener('jaja:spotlight-reset', disposeSpotlight, { once: true, signal: listeners.signal });
+    document.addEventListener('astro:before-swap', disposeSpotlight, { once: true, signal: listeners.signal });
     showSlide(0, false);
   }
   setupCinematicSpotlight();

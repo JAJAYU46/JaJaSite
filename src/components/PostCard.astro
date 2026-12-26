@@ -4,6 +4,7 @@ import ProjectImage from './ProjectImage.astro';
 import type { CollectionEntry } from 'astro:content';
 import { getEntry } from 'astro:content';
 import { getAssetUrl, getExcerpt, getReadingTime } from '../config';
+import { renderSections } from '../editor/model.mjs';
 
 interface Props {
   post: CollectionEntry<'posts'>;
@@ -23,8 +24,9 @@ const postLink = getAssetUrl(`/${post.id}/`);
 const authorLink = getAssetUrl(`/author/${authorId}/`);
 
 // Calculate reading time & excerpt
-const readingTime = getReadingTime(post.body || '');
-const excerpt = description || getExcerpt(post.body || '');
+const articleBody = post.data.editorSections ? renderSections(post.data.editorSections, import.meta.env.BASE_URL) : post.body || '';
+const readingTime = getReadingTime(articleBody);
+const excerpt = description || getExcerpt(articleBody);
 
 // Capitalize tag helper
 const capitalize = (str: string) => str.charAt(0).toUpperCase() + str.slice(1);

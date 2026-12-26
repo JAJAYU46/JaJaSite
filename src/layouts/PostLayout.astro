@@ -13,6 +13,7 @@ import SubscribeForm from '../components/SubscribeForm.astro';
 import GlacierArtwork from '../components/GlacierArtwork.astro';
 import OceanWaves from '../components/OceanWaves.astro';
 import PortfolioIcon from '../components/PortfolioIcon.astro';
+import ContentSections from '../components/editor/ContentSections.astro';
 import { SITE_CONFIG, getAssetUrl } from '../config';
 
 interface Props {
@@ -97,7 +98,7 @@ const isDisqusEnabled = disqus !== false && SITE_CONFIG.disqus;
                 <section class="post-full-content">
                     <div class="kg-card-markdown">
                         <!-- Render post body -->
-                        <slot />
+                        {post.data.editorSections ? <ContentSections sections={post.data.editorSections} /> : <slot />}
                         <ProjectResources post={post} />
                     </div>
                 </section>

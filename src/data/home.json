@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "hero": {
+    "eyebrow": "ROBOTICS · SOFTWARE · AUTONOMY",
+    "headline": "Hi, I'm",
+    "name": "Chia-Jung Yu.",
+    "description": "I'm an incoming M.S. Robotics student at Boston University with a background in Bio-Mechatronics Engineering at National Taiwan University. I enjoy building autonomous robotic systems, from perception and SLAM to real-world software integration.",
+    "portrait": "images/JaJaProfilePhoto2_new.png",
+    "portraitAlt": "Chia-Jung Yu",
+    "portraitCaption": "CHIA-JUNG YU / ROBOTICS ENGINEER",
+    "focalX": 50,
+    "focalY": 28,
+    "buttons": []
+  },
+  "spotlight": {
+    "eyebrow": "JAJA / ENGINEERING PORTFOLIO",
+    "title": "Projects I've Built.",
+    "description": "Selected work in robotics, perception, and autonomous systems.",
+    "badge": "PROJECT SPOTLIGHT",
+    "slides": [
+      {
+        "id": "spotlight-1",
+        "projectId": "autonomous-tomato-harvesting",
+        "category": "ROBOTIC PERCEPTION / RESEARCH",
+        "headline": "Next-Best-View Algorithm Development",
+        "focus": "RGB-D perception · Viewpoint planning · Robotic manipulation",
+        "subtitle": "",
+        "mediaType": "image",
+        "mediaUrl": "assets/images/summit.jpg",
+        "visible": true
+      },
+      {
+        "id": "spotlight-2",
+        "projectId": "fast-livo2-slam-global-relocalization",
+        "category": "SLAM / GLOBAL RELOCALIZATION",
+        "headline": "Mapping the world. Finding our way back.",
+        "focus": "Loop closure · Map-based relocalization · System integration",
+        "subtitle": "",
+        "mediaType": "project",
+        "mediaUrl": "",
+        "visible": true
+      },
+      {
+        "id": "spotlight-3",
+        "projectId": "autonomous-navigation-object-search",
+        "category": "AUTONOMOUS ROBOTICS / NAVIGATION",
+        "headline": "Exploring spaces autonomously.",
+        "focus": "Target recognition · Exploration · Path planning",
+        "subtitle": "",
+        "mediaType": "project",
+        "mediaUrl": "",
+        "visible": true
+      }
+    ]
+  },
+  "timelineTitle": "Education & Key Experience",
+  "timeline": [
+    {
+      "id": "timeline-1",
+      "date": "2021–2027",
+      "title": "National Taiwan University",
+      "detail": "Bio-Mechatronics Engineering",
+      "icon": "education",
+      "visible": true
+    },
+    {
+      "id": "timeline-2",
+      "date": "2023–2025",
+      "title": "Robotics Research",
+      "detail": "Robots and Medical Mechatronics Lab",
+      "icon": "research",
+      "visible": true
+    },
+    {
+      "id": "timeline-3",
+      "date": "2025–2026",
+      "title": "International Exchange",
+      "detail": "Warsaw University of Technology · Wageningen University",
+      "icon": "exchange",
+      "visible": true
+    },
+    {
+      "id": "timeline-4",
+      "date": "2026",
+      "title": "Robotics Software",
+      "detail": "FAST-LIVO2, loop closure & global relocalization",
+      "icon": "robotics",
+      "visible": true
+    },
+    {
+      "id": "timeline-5",
+      "date": "Spring 2027",
+      "title": "Boston University",
+      "detail": "Incoming M.S. in Robotics",
+      "icon": "university",
+      "visible": true
+    }
+  ],
+  "featured": {
+    "eyebrow": "SELECTED WORK / 01—03",
+    "title": "Featured Robotics Projects",
+    "projects": [
+      {
+        "projectId": "fast-livo2-slam-global-relocalization",
+        "title": "",
+        "description": "",
+        "cover": "",
+        "visible": true
+      },
+      {
+        "projectId": "autonomous-tomato-harvesting",
+        "title": "",
+        "description": "",
+        "cover": "",
+        "visible": true
+      },
+      {
+        "projectId": "autonomous-navigation-object-search",
+        "title": "",
+        "description": "",
+        "cover": "",
+        "visible": true
+      }
+    ]
+  }
+}

@@ -39,10 +39,10 @@ Add regular Markdown sections when useful: System Architecture, My Contributions
 
 - Set `projectCategory` to `robotics`, `software`, or `embedded`. Update `tags` to match for Casper tag archives. Category titles and their index order live in `src/data/portfolio.ts`.
 - Smaller `order` numbers appear first in the project index and homepage standard cards.
-- Set `featured: true` and `featuredOrder: 1`, `2`, or `3` to promote a project. Keep exactly three featured entries, each with a distinct order. Set `featured: false` to demote one before promoting its replacement. The homepage caps featured cards at three; the verification script flags fewer than three.
+- Manage Featured projects through the inline Homepage editor. `src/data/home.json` → `featured.projects` is the canonical ordered list of project IDs, visibility, and optional homepage display overrides. Original Markdown `featured` / `featuredOrder` fields are retained for historical compatibility; homepage selection now comes from this list. The initial three projects and their order are unchanged. Older import-verification checks assume that initial selection.
 - Set `showOnHome: true` for a standard homepage card. Featured entries are excluded from the small grid. Change `homeProjectCount` in `src/data/portfolio.ts` to change its limit.
 - Industrial Standards AI Agent and Mini Camera Drone are standard cards. Keep the drone frame, ESP32 camera, and circuit work together in `mini-camera-drone.md`.
-- `draft: true` removes an article from routes, cards, related suggestions, and feeds. Original Casper examples remain as drafts for reference. Edit Markdown directly; the inherited `/admin/` CMS configuration is not configured for this portfolio and should not be used for publishing.
+- `draft: true` removes an article from routes, cards, related suggestions, and feeds. Original Casper examples remain as drafts for reference. Use the local inline editor described in `INLINE_EDITOR.md`, or edit Markdown directly. Draft projects are accessible on the local dev server for editing; they remain excluded from the static build.
 
 ## Images and video
 
@@ -72,17 +72,17 @@ gallery:
 
 `resources` and `gallery` default to empty lists, and `youtubeLabel` is optional. Empty sections are omitted. Gallery images use the same responsive error handling as covers. Keep each original URL in one canonical Markdown article; the five drone records belong in `mini-camera-drone.md` with individual/team credit in the appropriate subsections.
 
-The import inventory, source comparison, access limitations, and unchanged route list are in `PROJECT_IMPORT_REPORT.md`. `docs/sources/JaJaSite_project_source_data.json` is an archived reference, not a live database. Edit Markdown for future updates; do not rerun a migration over newer manual writing.
+The import inventory, source comparison, access limitations, and unchanged route list are in `PROJECT_IMPORT_REPORT.md`. `docs/sources/JaJaSite_project_source_data.json` is an archived reference, not a live database. For migrated articles, edit the optional `editorSections` frontmatter through the inline editor; the retained original Markdown body is an archive, not a second active copy. Feeds and card excerpts read structured sections when present. For unmigrated articles, edit their normal Markdown body; do not rerun a migration over newer manual writing.
 
 ## Timeline, links, resume, and identity
 
-Edit `timeline` in `src/data/portfolio.ts`; content is separate from the timeline component. Confirm all suggested dates before publication, including the NTU degree period and exchange dates.
+Edit the timeline through the Homepage editor or `src/data/home.json`; `src/data/portfolio.ts` exports its visible items for the existing timeline component. Confirm all suggested dates before publication, including the NTU degree period and exchange dates.
 
 The same file contains `portfolio.github`, `linkedin`, `resume`, `email`, and `homeProjectCount`. Empty LinkedIn and resume values render unavailable controls; empty email hides Contact. Set LinkedIn to the real HTTPS profile URL and email to an address without `mailto:`. Add the final U.S. application PDF under `public/assets/resume/`, then set `resume` to that **actual** local PDF path without `public/`. Resume links open a new tab. No old CV is reused.
 
 Site title, description, favicon, and default Open Graph illustration are in `src/config.ts`. About content is `src/data/about.md`. Colors and responsive refinements are in `src/styles/portfolio.css`, layered after the original Casper styles.
 
-The original decorative glacier is `public/assets/images/glacier-landscape.svg`, shared by `GlacierArtwork.astro`. `OceanWaves.astro` supplies the wave layers. Timeline icon names in `src/data/portfolio.ts` map to the inline SVGs in `PortfolioIcon.astro`; changing an icon does not change milestone text or dates.
+The original decorative glacier is `public/assets/images/glacier-landscape.svg`, shared by `GlacierArtwork.astro`. `OceanWaves.astro` supplies the wave layers. Timeline icon names in `src/data/home.json` map to the inline SVGs in `PortfolioIcon.astro`; changing an icon does not change milestone text or dates.
 
 Article H2 headings receive automatic CSS section numbers and dividers; keep writing normal Markdown headings. The FAST-LIVO2 conceptual flow is an editable SVG referenced only by its own Markdown article, with a caption clarifying that it is not a verified dependency graph. Replace it with a verified diagram when available.
 
@@ -118,3 +118,7 @@ Do not modify or deploy the separate JaJaWebsite repository.
 - Supply LinkedIn, email, and the final resume PDF.
 - Verify FAST-LIVO2 measurement context and permission before adding any performance numbers; none are currently published.
 - Check YouTube playback on the public domain; network access, video-owner embed settings, and browser privacy settings can affect playback.
+
+## Local inline editor
+
+See [INLINE_EDITOR.md](INLINE_EDITOR.md) for first-time password setup, the editing workflow, backups, data ownership, supported block layouts, and current limits. No external CMS or database is used. The write API exists only in Astro development mode and accepts authenticated loopback requests. Public static builds contain no editor UI or write endpoints.

@@ -404,7 +404,7 @@ a.pill.primary:hover { background:var(--button-primary-hover-bottom); color:var(
 
 
 
-.education-timeline { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); list-style:none; padding:0; margin:0; }
+.education-timeline { display:grid; grid-template-columns:repeat(var(--timeline-count,5),minmax(0,1fr)); list-style:none; padding:0; margin:0; }
 
 
 

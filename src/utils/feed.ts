@@ -1,5 +1,6 @@
 import { getEntry } from 'astro:content';
 import { getAssetUrl } from '../config';
+import { renderSections } from '../editor/model.mjs';
 
 interface FeedOptions {
   title: string;
@@ -33,7 +34,7 @@ export async function generateAtomFeed(posts: any[], options: FeedOptions): Prom
     const authorName = authorData?.name || (post.data.author?.id || '');
     const authorEmail = (authorData as any)?.email || '';
     const authorUri = typeof authorData?.url_full === 'string' ? authorData.url_full : '';
-    const cleanContent = escapeXml(post.rendered?.html || post.body || '');
+    const cleanContent = escapeXml(post.data.editorSections ? renderSections(post.data.editorSections, import.meta.env.BASE_URL) : post.rendered?.html || post.body || '');
 
     let authorXml = `<author><name>${escapeXml(authorName)}</name>`;
     if (authorEmail) authorXml += `<email>${escapeXml(authorEmail)}</email>`;
