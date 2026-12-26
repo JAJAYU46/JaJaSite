@@ -1,5 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
+import { existsSync, statSync } from 'node:fs';
+import { resolve, relative } from 'node:path';
 import Layout from '../layouts/Layout.astro';
 import SiteNav from '../components/SiteNav.astro';
 import PostCard from '../components/PostCard.astro';
@@ -10,39 +12,51 @@ import GlacierArtwork from '../components/GlacierArtwork.astro';
 import OceanWaves from '../components/OceanWaves.astro';
 import { getAssetUrl } from '../config';
 import { portfolio, sortProjects } from '../data/portfolio';
+import { youtubeEmbed } from '../utils/youtube';
 export function getStaticPaths() { return [{ params: {page: undefined} }]; }
 const projects = (await getCollection('posts', ({data}) => !data.draft && !!data.projectCategory)).sort(sortProjects);
 const featured = projects.filter(p => p.data.featured).sort((a,b) => (a.data.featuredOrder ?? 100) - (b.data.featuredOrder ?? 100)).slice(0,3);
 const more = projects.filter(p => p.data.showOnHome && !featured.some(f => f.id === p.id)).slice(0, portfolio.homeProjectCount);
 
-const base = import.meta.env.BASE_URL;
-
-const spotlightProjects = [
-  {
-    category: "ROBOTICS / PERCEPTION",
-    title: "Teaching robots where to look next.",
-    subtitle: "Autonomous Tomato Harvesting with Next Best View",
-    image: `${base}images/nbv-cover.webp`,
-    video: `${base}videos/nbv-demo.mp4`,
-    link: getAssetUrl('/projects/')
-  },
-  {
-    category: "SLAM / LOCALIZATION",
-    title: "Mapping the world. Finding our way back.",
-    subtitle: "FAST-LIVO2 SLAM & Global Relocalization",
-    image: `${base}images/fastlivo-cover.webp`,
-    video: "",
-    link: getAssetUrl('/fast-livo2-slam-global-relocalization/')
-  },
-  {
-    category: "ROBOTICS / NAVIGATION",
-    title: "Exploring spaces autonomously.",
-    subtitle: "Autonomous Navigation & Object Search",
-    image: `${base}images/navigation-cover.webp`,
-    video: "",
-    link: getAssetUrl('/projects/')
-  }
+// Spotlight copy is editorial; project titles and real image galleries stay in the collection.
+// Add a videoPath only when an actual local clip has been supplied under public/.
+const spotlightDefinitions = [
+  { id: 'autonomous-tomato-harvesting', category: 'ROBOTIC PERCEPTION / RESEARCH', headline: 'Teaching robots where to look next.', focus: 'RGB-D perception · Viewpoint planning · Robotic manipulation', videoPath: '' },
+  { id: 'fast-livo2-slam-global-relocalization', category: 'SLAM / GLOBAL RELOCALIZATION', headline: 'Mapping the world. Finding our way back.', focus: 'Loop closure · Map-based relocalization · System integration', videoPath: '' },
+  { id: 'autonomous-navigation-object-search', category: 'AUTONOMOUS ROBOTICS / NAVIGATION', headline: 'Exploring spaces autonomously.', focus: 'Target recognition · Exploration · Path planning', videoPath: '' },
 ];
+const publicDirectory = resolve('public');
+function spotlightMedia(path?: string | null, allowExternal = true): string | undefined {
+  if (!path) return undefined;
+  if (/^https:\/\//.test(path)) return allowExternal ? path : undefined;
+  const file = resolve(publicDirectory, path.replace(/^\/+/, ''));
+  const localPath = relative(publicDirectory, file);
+  if (localPath.startsWith('..') || !existsSync(file) || !statSync(file).isFile()) return undefined;
+  return getAssetUrl(path);
+}
+const spotlightProjects = spotlightDefinitions.map(definition => {
+  const project = projects.find(project => project.id === definition.id);
+  if (!project) throw new Error(`Spotlight project is missing: ${definition.id}`);
+  const video = spotlightMedia(definition.videoPath, false);
+  const imageSources = [
+    { url: project.data.cover, alt: project.data.coverAlt || project.data.title },
+    ...project.data.gallery.map(image => ({ url: image.url, alt: image.alt })),
+  ];
+  const images = imageSources.flatMap(image => {
+    const src = spotlightMedia(image.url);
+    return src ? [{ src, alt: image.alt }] : [];
+  }).filter((image, index, all) => all.findIndex(other => other.src === image.src) === index);
+  return {
+    ...definition,
+    subtitle: project.data.title,
+    images,
+    image: images[0]?.src,
+    position: project.data.coverPosition,
+    video,
+    youtube: definition.id === 'autonomous-tomato-harvesting' ? youtubeEmbed(project.data.youtubeUrl) : null,
+    link: getAssetUrl(`/${project.id}/`),
+  };
+});
 
 ---
 <Layout current="home">
@@ -86,115 +100,55 @@ const spotlightProjects = [
          CINEMATIC PROJECT SPOTLIGHT
          大型影片橫幅放在 Education 前面
          ======================================== -->
-    <section class="cinematic-spotlight" aria-label="Featured projects">
+    <section class="cinematic-spotlight" aria-labelledby="cinematic-title" aria-roledescription="carousel">
       <div class="cinematic-container">
-
-        <div class="cinematic-label">
-          <span>JAJA / FEATURED STORIES</span>
-          <span>ENGINEERING IN MOTION</span>
-        </div>
+        <header class="cinematic-heading">
+          <p class="cinematic-eyebrow">JAJA / ENGINEERING PORTFOLIO</p>
+          <h2 id="cinematic-title">Projects I've Built.</h2>
+          <p class="cinematic-introduction">Selected work in robotics, perception, and autonomous systems.</p>
+        </header>
 
         <div class="cinematic-stage">
-
+          <span class="cinematic-badge">PROJECT SPOTLIGHT</span>
           {spotlightProjects.map((project, index) => (
-            <article
-              class="cinematic-slide"
-              data-cinematic-slide
-              hidden={index !== 0}
-              aria-label={`Story ${index + 1}: ${project.subtitle}`}
-            >
-              <div class="cinematic-media">
-                <img
-                  src={project.image}
-                  alt=""
-                  loading={index === 0 ? "eager" : "lazy"}
-                />
-
-                {project.video && (
-                  <video
-                    autoplay={index === 0}
-                    muted
-                    loop
-                    playsinline
-                    preload="metadata"
-                    poster={project.image}
-                    aria-hidden="true"
-                    data-cinematic-video
-                  >
-                    <source src={project.video} type="video/mp4" />
-                  </video>
-                )}
+            <article class="cinematic-slide" id={`cinematic-slide-${index + 1}`} data-cinematic-slide hidden={index !== 0} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${spotlightProjects.length}: ${project.subtitle}`}>
+              <div class="cinematic-media" style={{ '--cinematic-position': project.position }}>
+                {project.images.map((image, imageIndex) => <img class:list={['cinematic-media-image', { 'is-current': imageIndex === 0 }]} src={imageIndex === 0 ? image.src : undefined} data-cinematic-src={image.src} alt={image.alt} aria-hidden={imageIndex !== 0 ? 'true' : undefined} loading={index === 0 && imageIndex === 0 ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" data-cinematic-image />)}
+                {project.video && <video autoplay muted loop playsinline preload="none" poster={project.image} aria-hidden="true" tabindex="-1" data-cinematic-video>
+                  <source data-cinematic-src={project.video} type={project.video.endsWith('.webm') ? 'video/webm' : 'video/mp4'} />
+                </video>}
+                {project.youtube && <iframe class="cinematic-youtube" data-cinematic-youtube={project.youtube} title={`${project.subtitle} — video`} allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1" aria-hidden="true"></iframe>}
               </div>
-
-              <div class="cinematic-overlay"></div>
-
+              <div class="cinematic-overlay" aria-hidden="true"></div>
+              <p class="cinematic-media-note" data-cinematic-media-note hidden={!!project.image}>Project imagery not yet available</p>
               <div class="cinematic-content">
-                <span class="cinematic-category">
-                  {project.category}
-                </span>
-
-                <h2>{project.title}</h2>
-                <p>{project.subtitle}</p>
-
+                <span class="cinematic-category">{project.category}</span>
+                <h3>{project.headline}</h3>
+                <p class="cinematic-subtitle">{project.subtitle}</p>
+                <p class="cinematic-focus">{project.focus}</p>
                 <div class="cinematic-actions">
-                  <a href={project.link} class="cinematic-link">
-                    Explore Project <span aria-hidden="true">↗</span>
-                  </a>
-
-                  {project.video && (
-                    <a
-                      class="cinematic-watch"
-                      href={project.video}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      ▶ Watch Full Demo
-                    </a>
-                  )}
+                  <a href={project.link} class="cinematic-link">Explore Project <span aria-hidden="true">↗</span></a>
                 </div>
               </div>
             </article>
           ))}
 
           <div class="cinematic-navigation">
-
-            <div class="cinematic-progress">
-              {spotlightProjects.map((project, index) => (
-                <button
-                  type="button"
-                  class:list={[
-                    "cinematic-progress-button",
-                    { "is-active": index === 0 }
-                  ]}
-                  data-cinematic-dot
-                  aria-label={`Show ${project.subtitle}`}
-                  aria-current={index === 0 ? "true" : undefined}
-                ></button>
-              ))}
+            <div class="cinematic-progress" aria-label="Choose a project">
+              {spotlightProjects.map((project, index) => <button type="button" class:list={['cinematic-progress-button', { 'is-active': index === 0 }]} data-cinematic-dot aria-label={`Show project ${index + 1}: ${project.subtitle}`} aria-controls={`cinematic-slide-${index + 1}`} aria-current={index === 0 ? 'true' : undefined}><span></span></button>)}
             </div>
-
             <div class="cinematic-navigation-right">
-              <span class="cinematic-counter" aria-live="polite">
-                <span data-cinematic-current>01</span>
-                / {String(spotlightProjects.length).padStart(2, "0")}
-              </span>
-
-              <button
-                type="button"
-                class="cinematic-arrow"
-                data-cinematic-prev
-                aria-label="Previous project"
-              >←</button>
-
-              <button
-                type="button"
-                class="cinematic-arrow"
-                data-cinematic-next
-                aria-label="Next project"
-              >→</button>
+              <button type="button" class="cinematic-media-control" data-cinematic-play hidden aria-label="Pause background media"><span data-cinematic-play-label>Pause</span></button>
+              <button type="button" class="cinematic-media-control cinematic-volume" data-cinematic-volume hidden aria-label="Unmute background video" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="cinematic-volume-off" d="m16 9 6 6m0-6-6 6"/><path class="cinematic-volume-on" d="M16 8c3 2 3 6 0 8m3-11c5 4 5 10 0 14"/></svg>
+                <span data-cinematic-volume-label>Muted</span>
+              </button>
+              <span class="cinematic-counter" aria-hidden="true"><span data-cinematic-current>01</span> / {String(spotlightProjects.length).padStart(2, '0')}</span>
+              <button type="button" class="cinematic-arrow" data-cinematic-prev aria-label="Previous spotlight project">←</button>
+              <button type="button" class="cinematic-arrow" data-cinematic-next aria-label="Next spotlight project">→</button>
             </div>
-
           </div>
+          <p class="cinematic-status" data-cinematic-status aria-live="polite" aria-atomic="true"></p>
         </div>
       </div>
     </section>
@@ -211,81 +165,348 @@ const spotlightProjects = [
 
 
 <script>
-  const root = document.querySelector<HTMLElement>(
-    ".cinematic-spotlight"
-  );
-
-  if (root) {
-    const slides = Array.from(
-      root.querySelectorAll<HTMLElement>(
-        "[data-cinematic-slide]"
-      )
-    );
-
-    const dots = Array.from(
-      root.querySelectorAll<HTMLButtonElement>(
-        "[data-cinematic-dot]"
-      )
-    );
-
-    const counter = root.querySelector<HTMLElement>(
-      "[data-cinematic-current]"
-    );
-
+  // Adapt the official YouTube IFrame API to the same controls as local video.
+  interface SpotlightPlayer {
+    mute(): void; unMute(): void; playVideo(): void; pauseVideo(): void;
+    seekTo(time: number, allowSeekAhead: boolean): void; destroy(): void;
+  }
+  interface SpotlightYouTubeAPI {
+    Player: new (iframe: HTMLIFrameElement, config: { events: Record<string, (event: { data: number }) => void> }) => SpotlightPlayer;
+  }
+  const youtubeWindow = window as typeof window & { YT?: SpotlightYouTubeAPI; onYouTubeIframeAPIReady?: () => void };
+  let youtubeAPI: Promise<SpotlightYouTubeAPI> | undefined;
+  function loadYouTubeAPI() {
+    if (youtubeWindow.YT?.Player) return Promise.resolve(youtubeWindow.YT);
+    if (youtubeAPI) return youtubeAPI;
+    youtubeAPI = new Promise<SpotlightYouTubeAPI>((resolve, reject) => {
+      const previous = youtubeWindow.onYouTubeIframeAPIReady;
+      const script = document.createElement('script');
+      const finish = () => { clearTimeout(timeout); youtubeWindow.onYouTubeIframeAPIReady = previous; };
+      const fail = () => { finish(); script.remove(); youtubeAPI = undefined; reject(new Error('YouTube API unavailable')); };
+      const timeout = window.setTimeout(fail, 15000);
+      youtubeWindow.onYouTubeIframeAPIReady = () => {
+        finish();
+        if (youtubeWindow.YT?.Player) resolve(youtubeWindow.YT);
+        else reject(new Error('YouTube player unavailable'));
+        previous?.();
+      };
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.addEventListener('error', fail, { once: true });
+      document.head.append(script);
+    });
+    return youtubeAPI;
+  }
+  class YouTubeBackground extends EventTarget {
+    paused = true;
+    defaultMuted = true;
+    private silent = true;
+    private player?: SpotlightPlayer;
+    private ready?: Promise<void>;
+    private destroyed = false;
+    private generation = 0;
+    private readyTimeout?: number;
+    constructor(private iframe: HTMLIFrameElement) { super(); }
+    get muted() { return this.silent; }
+    set muted(value: boolean) {
+      this.silent = value;
+      if (value) this.player?.mute(); else this.player?.unMute();
+      this.dispatchEvent(new Event('volumechange'));
+    }
+    set currentTime(time: number) { this.player?.seekTo(time, true); }
+    load() { /* Loading is deferred until play is permitted. */ }
+    async play() {
+      const generation = ++this.generation;
+      if (!this.ready) this.ready = this.initialize().catch(error => { this.ready = undefined; throw error; });
+      await this.ready;
+      if (this.destroyed || generation !== this.generation) return;
+      this.player?.mute();
+      this.silent = true;
+      this.player?.playVideo();
+    }
+    pause() {
+      this.generation++;
+      this.paused = true;
+      this.player?.pauseVideo();
+      this.dispatchEvent(new Event('pause'));
+    }
+    destroy() { this.destroyed = true; this.pause(); clearTimeout(this.readyTimeout); this.player?.destroy(); }
+    private async initialize() {
+      const api = await loadYouTubeAPI();
+      if (this.destroyed) return;
+      const url = new URL(this.iframe.dataset.cinematicYoutube!);
+      const id = url.pathname.split('/').pop()!;
+      Object.entries({ enablejsapi: '1', autoplay: '0', mute: '1', playsinline: '1', controls: '0', loop: '1', playlist: id, rel: '0', origin: window.location.origin }).forEach(([key, value]) => url.searchParams.set(key, value));
+      this.iframe.src = url.href;
+      await new Promise<void>((resolve, reject) => {
+        const timeout = this.readyTimeout = window.setTimeout(() => {
+          reject(new Error('YouTube player timed out'));
+          this.dispatchEvent(new Event('error'));
+        }, 15000);
+        this.player = new api.Player(this.iframe, { events: {
+          onReady: () => { clearTimeout(timeout); this.player?.mute(); resolve(); },
+          onStateChange: event => {
+            this.paused = event.data !== 1;
+            this.dispatchEvent(new Event(this.paused ? 'pause' : 'playing'));
+          },
+          onAutoplayBlocked: () => {
+            this.paused = true;
+            this.dispatchEvent(new Event('autoplayblocked'));
+          },
+          onError: () => { clearTimeout(timeout); reject(new Error('YouTube video unavailable')); this.dispatchEvent(new Event('error')); },
+        } });
+      });
+    }
+  }
+  function setupCinematicSpotlight() {
+    const root = document.querySelector<HTMLElement>('.cinematic-spotlight');
+    if (!root || root.dataset.cinematicReady) return;
+    root.dataset.cinematicReady = 'true';
+    const slides = Array.from(root.querySelectorAll<HTMLElement>('[data-cinematic-slide]'));
+    if (!slides.length) return;
+    const dots = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-cinematic-dot]'));
+    const counter = root.querySelector<HTMLElement>('[data-cinematic-current]');
+    const status = root.querySelector<HTMLElement>('[data-cinematic-status]');
+    const playButton = root.querySelector<HTMLButtonElement>('[data-cinematic-play]');
+    const playLabel = root.querySelector<HTMLElement>('[data-cinematic-play-label]');
+    const volumeButton = root.querySelector<HTMLButtonElement>('[data-cinematic-volume]');
+    const volumeLabel = root.querySelector<HTMLElement>('[data-cinematic-volume-label]');
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const states = slides.map(slide => ({
+      slide,
+      video: slide.querySelector<HTMLVideoElement>('[data-cinematic-video]') || (slide.querySelector<HTMLIFrameElement>('[data-cinematic-youtube]') ? new YouTubeBackground(slide.querySelector<HTMLIFrameElement>('[data-cinematic-youtube]')!) : null),
+      images: Array.from(slide.querySelectorAll<HTMLImageElement>('[data-cinematic-image]')),
+      note: slide.querySelector<HTMLElement>('[data-cinematic-media-note]'),
+      imageIndex: 0,
+      failedImages: new Set<HTMLImageElement>(),
+      timer: undefined as number | undefined,
+      epoch: 0,
+      loaded: false,
+      videoFailed: false,
+      blocked: false,
+      pausedByUser: false,
+      manualMotion: false,
+    }));
+    type MediaState = typeof states[number];
     let active = 0;
+    let inView = false;
+    let disposed = false;
+    const hasVideo = (state: MediaState) => !!state.video && !state.videoFailed;
+    const permitted = (state: MediaState) => !disposed && states[active] === state && inView && !document.hidden && !state.pausedByUser && (!motion.matches || state.manualMotion);
+    const availableImages = (state: MediaState) => state.images.filter(image => !state.failedImages.has(image));
 
-    function showSlide(index: number) {
-      if (!slides.length) return;
-
-      active = (index + slides.length) % slides.length;
-
-      slides.forEach((slide, i) => {
-        const selected = i === active;
-        slide.hidden = !selected;
-
-        const video = slide.querySelector<HTMLVideoElement>(
-          "[data-cinematic-video]"
-        );
-
-        if (video) {
-          if (selected) {
-            video.muted = true;
-            video.play().catch(() => {
-              // Poster remains visible if autoplay is blocked.
-            });
-          } else {
-            video.pause();
-          }
-        }
+    function stopTimer(state: MediaState) {
+      if (state.timer !== undefined) window.clearTimeout(state.timer);
+      state.timer = undefined;
+      state.epoch++;
+    }
+    function renderImages(state: MediaState) {
+      state.images.forEach((image, index) => {
+        const selected = index === state.imageIndex && !state.failedImages.has(image);
+        image.classList.toggle('is-current', selected);
+        image.setAttribute('aria-hidden', selected ? 'false' : 'true');
       });
-
-      dots.forEach((dot, i) => {
-        const selected = i === active;
-        dot.classList.toggle("is-active", selected);
-
-        if (selected) {
-          dot.setAttribute("aria-current", "true");
-        } else {
-          dot.removeAttribute("aria-current");
-        }
-      });
-
-      if (counter) {
-        counter.textContent = String(active + 1).padStart(2, "0");
+    }
+    function updateControls() {
+      const state = states[active];
+      const video = hasVideo(state) ? state.video : null;
+      const animated = !!video || availableImages(state).length > 1;
+      if (playButton) {
+        playButton.hidden = !animated;
+        const paused = state.pausedByUser || state.blocked || (motion.matches && !state.manualMotion);
+        const noun = video ? 'background video' : 'project image slideshow';
+        playButton.setAttribute('aria-label', `${paused ? 'Play' : 'Pause'} ${noun}`);
+        if (playLabel) playLabel.textContent = paused ? 'Play' : 'Pause';
+      }
+      if (volumeButton) {
+        volumeButton.hidden = !video;
+        volumeButton.disabled = !video || video.paused;
+        const muted = !video || video.muted;
+        volumeButton.setAttribute('aria-label', muted ? 'Unmute background video' : 'Mute background video');
+        volumeButton.setAttribute('aria-pressed', String(!muted));
+        if (volumeLabel) volumeLabel.textContent = muted ? 'Muted' : 'Sound on';
       }
     }
-
-    root.querySelector("[data-cinematic-prev]")
-      ?.addEventListener("click", () => showSlide(active - 1));
-
-    root.querySelector("[data-cinematic-next]")
-      ?.addEventListener("click", () => showSlide(active + 1));
-
-    dots.forEach((dot, index) => {
-      dot.addEventListener("click", () => showSlide(index));
+    async function advanceImage(state: MediaState) {
+      const epoch = state.epoch;
+      if (!permitted(state) || availableImages(state).length < 2) return;
+      let next = (state.imageIndex + 1) % state.images.length;
+      while (state.failedImages.has(state.images[next])) next = (next + 1) % state.images.length;
+      const image = state.images[next];
+      if (!image.getAttribute('src')) image.src = image.dataset.cinematicSrc || '';
+      try {
+        await image.decode();
+        if (state.epoch !== epoch || !permitted(state)) return;
+        state.imageIndex = next;
+        renderImages(state);
+      } catch {
+        // The image error handler marks failures; never crossfade to a broken image.
+        state.failedImages.add(image);
+      }
+      if (state.epoch === epoch && permitted(state)) startTimer(state);
+    }
+    function startTimer(state: MediaState) {
+      if (state.timer !== undefined || !permitted(state) || availableImages(state).length < 2) return;
+      state.timer = window.setTimeout(() => {
+        state.timer = undefined;
+        void advanceImage(state);
+      }, 5000);
+    }
+    function syncMedia() {
+      states.forEach(state => {
+        stopTimer(state);
+        const video = state.video;
+        if (!permitted(state)) {
+          video?.pause();
+          return;
+        }
+        if (!hasVideo(state)) { startTimer(state); return; }
+        if (!video || state.blocked) return;
+        if (!state.loaded) {
+          const source = video instanceof HTMLVideoElement ? video.querySelector<HTMLSourceElement>('source[data-cinematic-src]') : null;
+          if (source) source.src = source.dataset.cinematicSrc || '';
+          state.loaded = true;
+          video.load();
+        }
+        if (video.paused) {
+          video.muted = true;
+          const epoch = state.epoch;
+          video.play().catch(() => {
+            if (disposed || states[active] !== state || state.epoch !== epoch) return;
+            state.blocked = true;
+            state.slide.classList.remove('is-playing');
+            updateControls();
+          });
+        }
+      });
+      updateControls();
+    }
+    function resetVideo(state: MediaState) {
+      if (!state.video) return;
+      state.video.pause();
+      state.video.muted = true;
+      try { state.video.currentTime = 0; } catch { /* Metadata may not be loaded yet. */ }
+      state.slide.classList.remove('is-playing');
+      state.blocked = false;
+    }
+    function showSlide(index: number, announce = true) {
+      const next = (index + slides.length) % slides.length;
+      if (next !== active) {
+        resetVideo(states[active]);
+        resetVideo(states[next]);
+        states[active].manualMotion = false;
+        states[next].manualMotion = false;
+        if (motion.matches) {
+          states[next].imageIndex = Math.max(0, states[next].images.findIndex(image => !states[next].failedImages.has(image)));
+          renderImages(states[next]);
+        }
+      }
+      active = next;
+      slides.forEach((slide, i) => { slide.hidden = i !== active; });
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('is-active', i === active);
+        if (i === active) dot.setAttribute('aria-current', 'true');
+        else dot.removeAttribute('aria-current');
+      });
+      if (counter) counter.textContent = String(active + 1).padStart(2, '0');
+      if (status && announce) status.textContent = `Project ${active + 1} of ${slides.length}: ${slides[active].getAttribute('aria-label')?.split(': ').slice(1).join(': ')}`;
+      syncMedia();
+    }
+    states.forEach(state => {
+      const video = state.video;
+      if (video) {
+        video.muted = true;
+        video.defaultMuted = true;
+        video.addEventListener('playing', () => {
+          if (!permitted(state)) video.pause();
+          else { state.blocked = false; state.slide.classList.add('is-playing'); }
+          updateControls();
+        }, options);
+        video.addEventListener('pause', updateControls, options);
+        video.addEventListener('autoplayblocked', () => {
+          state.blocked = true;
+          state.slide.classList.remove('is-playing');
+          updateControls();
+        }, options);
+        video.addEventListener('volumechange', updateControls, options);
+        video.addEventListener('error', () => {
+          state.videoFailed = true;
+          video.pause();
+          state.slide.classList.remove('is-playing');
+          syncMedia();
+        }, { ...options, capture: true });
+      }
+      state.images.forEach(image => {
+        const missing = () => {
+          image.hidden = true;
+          state.failedImages.add(image);
+          const next = availableImages(state)[0];
+          if (next) {
+            state.imageIndex = state.images.indexOf(next);
+            if (!next.getAttribute('src')) next.src = next.dataset.cinematicSrc || '';
+            renderImages(state);
+          } else if (state.note) {
+            state.note.hidden = false;
+            state.note.textContent = 'Project image unavailable';
+          }
+          syncMedia();
+        };
+        image.addEventListener('error', missing, options);
+        if (image.getAttribute('src') && image.complete && !image.naturalWidth) missing();
+      });
+      renderImages(state);
     });
-
-    showSlide(0);
+    playButton?.addEventListener('click', () => {
+      const state = states[active];
+      const paused = state.pausedByUser || state.blocked || (motion.matches && !state.manualMotion);
+      state.pausedByUser = !paused;
+      state.manualMotion = paused;
+      state.blocked = false;
+      syncMedia();
+    }, options);
+    volumeButton?.addEventListener('click', () => {
+      const state = states[active];
+      if (!hasVideo(state) || !state.video || state.video.paused) return;
+      state.video.muted = !state.video.muted;
+      updateControls();
+    }, options);
+    root.querySelector('[data-cinematic-prev]')?.addEventListener('click', () => showSlide(active - 1), options);
+    root.querySelector('[data-cinematic-next]')?.addEventListener('click', () => showSlide(active + 1), options);
+    dots.forEach((dot, index) => dot.addEventListener('click', () => showSlide(index), options));
+    root.addEventListener('keydown', event => {
+      if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('[data-cinematic-prev], [data-cinematic-next], [data-cinematic-dot]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        showSlide(active + (event.key === 'ArrowRight' ? 1 : -1));
+      }
+    }, options);
+    const observer = new IntersectionObserver(entries => {
+      inView = entries.some(entry => entry.isIntersecting);
+      syncMedia();
+    }, { threshold: .15 });
+    observer.observe(root);
+    motion.addEventListener('change', () => {
+      states.forEach(state => {
+        state.manualMotion = false;
+        resetVideo(state);
+        if (motion.matches) {
+          state.imageIndex = Math.max(0, state.images.findIndex(image => !state.failedImages.has(image)));
+          renderImages(state);
+        }
+      });
+      syncMedia();
+    }, options);
+    document.addEventListener('visibilitychange', syncMedia, options);
+    document.addEventListener('astro:before-swap', () => {
+      disposed = true;
+      observer.disconnect();
+      states.forEach(state => { stopTimer(state); resetVideo(state); if (state.video instanceof YouTubeBackground) state.video.destroy(); });
+      listeners.abort();
+      delete root.dataset.cinematicReady;
+    }, { once: true });
+    showSlide(0, false);
   }
+  setupCinematicSpotlight();
+  document.addEventListener('astro:page-load', setupCinematicSpotlight);
 </script>
-
