@@ -1,6 +1,7 @@
 import './editor.css';
 import '../styles/content-blocks.css';
-import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+//import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+import { assetUrl, imageUrl, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
 import type { Section, Block } from './model.mjs';
 
 // Generic form records are validated again by the shared model and the server.
@@ -314,18 +315,41 @@ function metadataFields(parent: HTMLElement, metadata: RecordData, creating = fa
   inputField(parent, 'Project listing order', metadata.order, value => { metadata.order = value; if (!creating) changed(); }, 'number');
   if (!creating) parent.append(button('Archive project', () => { if (!confirm('Archive this project? It will remain available locally and be removed from the public build after saving.')) return; metadata.draft = true; metadata.featured = false; changed(); renderPanel(); }));
 }
+// function heroPanel(box: HTMLElement) {
+//   const hero = draft!.content!.hero;
+//   for (const [key, label] of [['eyebrow', 'Hero eyebrow'], ['headline', 'Hero headline'], ['name', 'Highlighted name'], ['description', 'Hero description'], ['portraitCaption', 'Portrait caption']]) inputField(box, label, hero[key], value => { hero[key] = value; changed('hero'); }, key === 'description' ? 'textarea' : 'text');
+//   imageFields(box, hero, 'portrait', 'portraitAlt');
+//   box.append(el('h3', '', 'Hero buttons'));
+//   hero.buttons.forEach((entry: RecordData, index: number) => {
+//     const row = sortedRow(box, hero.buttons, index, entry.label || 'Button', { hide: true });
+//     inputField(row, 'Button label', entry.label, value => { entry.label = value; changed('hero'); }); inputField(row, 'Button URL', entry.url, value => { entry.url = value; changed('hero'); });
+//   });
+//   box.append(button('+ Hero Button', () => { hero.buttons.push({ id: uid(), label: 'View Project', url: '/projects/', visible: true }); changed('hero'); renderPanel(); }));
+// }
 function heroPanel(box: HTMLElement) {
   const hero = draft!.content!.hero;
-  for (const [key, label] of [['eyebrow', 'Hero eyebrow'], ['headline', 'Hero headline'], ['name', 'Highlighted name'], ['description', 'Hero description'], ['portraitCaption', 'Portrait caption']]) inputField(box, label, hero[key], value => { hero[key] = value; changed('hero'); }, key === 'description' ? 'textarea' : 'text');
-  imageFields(box, hero, 'portrait', 'portraitAlt');
-  box.append(el('h3', '', 'Hero buttons'));
-  hero.buttons.forEach((entry: RecordData, index: number) => {
-    const row = sortedRow(box, hero.buttons, index, entry.label || 'Button', { hide: true });
-    inputField(row, 'Button label', entry.label, value => { entry.label = value; changed('hero'); }); inputField(row, 'Button URL', entry.url, value => { entry.url = value; changed('hero'); });
+
+  for (const [key, label] of [
+    ['eyebrow', 'Hero eyebrow'],
+    ['headline', 'Hero headline'],
+    ['name', 'Highlighted name']
+  ]) {
+    inputField(box, label, hero[key], value => {
+      hero[key] = value;
+      changed('hero');
+    });
+  }
+
+  richField(box, hero, 'description', 'Hero description');
+
+  inputField(box, 'Portrait caption', hero.portraitCaption, value => {
+    hero.portraitCaption = value;
+    changed('hero');
   });
-  box.append(button('+ Hero Button', () => { hero.buttons.push({ id: uid(), label: 'View Project', url: '/projects/', visible: true }); changed('hero'); renderPanel(); }));
+
+  imageFields(box, hero, 'portrait', 'portraitAlt');
 }
-function spotlightPanel(box: HTMLElement) {
+  function spotlightPanel(box: HTMLElement) {
   const spotlight = draft!.content!.spotlight;
   for (const key of ['eyebrow', 'title', 'description', 'badge']) inputField(box, `Spotlight ${key}`, spotlight[key], value => { spotlight[key] = value; changed('spotlight'); });
   spotlight.slides.forEach((slide: RecordData, index: number) => {
@@ -427,7 +451,11 @@ function applyPreview(part = '') {
   const home = draft.content!;
   if (!part || part === 'hero') {
     const hero = home.hero; setText('.hero-copy .eyebrow', hero.eyebrow); const title = $('.hero-copy h1'); if (title) title.replaceChildren(document.createTextNode(hero.headline + ' '), el('span', '', hero.name));
-    setText('.hero-description', hero.description); setText('.portrait-caption', hero.portraitCaption);
+    //setText('.hero-description', hero.description); setText('.portrait-caption', hero.portraitCaption);
+    const description = $('.hero-description');
+    if (description) {description.innerHTML = richText(hero.description, base);}
+    setText('.portrait-caption', hero.portraitCaption);
+
     const portrait = $<HTMLImageElement>('.portrait-frame img'); if (portrait) { portrait.src = imageUrl(hero.portrait, base); portrait.alt = hero.portraitAlt; portrait.style.objectPosition = `${hero.focalX}% ${hero.focalY}%`; }
     const actions = $('.hero-actions'); if (actions) actions.replaceChildren(...hero.buttons.filter((b: RecordData) => b.visible).map((entry: RecordData, index: number) => { const a = el('a', index === 0 ? 'pill primary' : 'pill', entry.label); a.href = safeHref(entry.url); return a; }));
   }

@@ -2,9 +2,9 @@
   "version": 1,
   "hero": {
     "eyebrow": "ROBOTICS · SOFTWARE · AUTONOMY",
-    "headline": "Hi, I'm",
-    "name": "Chia-Jung Yu.",
-    "description": "I'm an incoming M.S. Robotics student at Boston University with a background in Bio-Mechatronics Engineering at National Taiwan University. I enjoy building autonomous robotic systems, from perception and SLAM to real-world software integration.",
+    "headline": "Hello, I'm",
+    "name": " JaJa (Chia-Jung Yu)",
+    "description": "I’m from Taiwan, and I am an incoming M.S. student in **Robotics & Autonomous Systems (R&AS)** at Boston University starting in Spring 2027. I received my bachelor’s degree in Biomechatronics Engineering from National Taiwan University, Taiwan's leading university.\n### I enjoy building my own robots and bringing the ideas in my head to life. \nFueled by my enthusiasm for robotics, I have participated in and worked on multiple autonomous robotic system design and development projects, including competitions, industry internships, and lab research. ",
     "portrait": "images/JaJaProfilePhoto2_new.png",
     "portraitAlt": "Chia-Jung Yu",
     "portraitCaption": "CHIA-JUNG YU / ROBOTICS ENGINEER",
@@ -59,31 +59,31 @@
       "id": "timeline-1",
       "date": "2021–2026",
       "title": "National Taiwan University",
-      "detail": "Bio-Mechatronics Engineering",
+      "detail": "Biomechatronics Engineering",
       "icon": "education",
       "visible": true
     },
     {
       "id": "timeline-2",
       "date": "2023–2025",
-      "title": "Robotics Research",
-      "detail": "Robots and Medical Mechatronics Lab",
+      "title": "Robots and Medical Mechatronics Labitory (RMML)",
+      "detail": "Next-Best-View Algorithm Development for Tomato Harvesting Robot",
       "icon": "research",
       "visible": true
     },
     {
       "id": "timeline-3",
       "date": "2025–2026",
-      "title": "International Exchange",
-      "detail": "Warsaw University of Technology · Wageningen University",
+      "title": "International Exchange Program",
+      "detail": "Warsaw University of Technology, Poland | Wageningen University, Netherlands",
       "icon": "exchange",
       "visible": true
     },
     {
       "id": "timeline-4",
       "date": "2026",
-      "title": "Robotics Software",
-      "detail": "FAST-LIVO2, loop closure & global relocalization",
+      "title": "Robotics Software Engineer Internship",
+      "detail": "LIVO2-based SLAM and Relocalization System",
       "icon": "robotics",
       "visible": true
     },
@@ -91,7 +91,7 @@
       "id": "timeline-5",
       "date": "Spring 2027",
       "title": "Boston University",
-      "detail": "Incoming M.S. in Robotics",
+      "detail": "Incoming M.S.  in Robotics & Autonomous Systems",
       "icon": "university",
       "visible": true
     }

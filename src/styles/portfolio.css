@@ -2722,3 +2722,8 @@ html {
         width: calc(100vw / var(--site-scale) - 28px);
     }
 }
+
+.hero-description {
+    white-space: pre-wrap;
+    tab-size: 4;
+}
