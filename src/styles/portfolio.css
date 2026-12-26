@@ -2680,3 +2680,45 @@ body:has(.site-nav a[href*="about"][aria-current])
   .cinematic-slide { padding-bottom:243px; }
   .cinematic-stage { height:760px; }
 }
+
+
+/* =========================================
+   JAJA / GLOBAL WEBSITE SCALE
+   ========================================= */
+
+/* =========================================
+   JAJA / GLOBAL WEBSITE SCALE
+   ========================================= */
+
+:root {
+    --site-scale: 1.25;
+}
+
+html {
+    zoom: var(--site-scale);
+}
+
+/* Tablet */
+@media (max-width: 1050px) {
+    :root {
+        --site-scale: 1.10;
+    }
+}
+
+/* Mobile */
+@media (max-width: 760px) {
+    :root {
+        --site-scale: 1.00;
+    }
+}
+
+/* Fix featured projects overflow after global zoom */
+.featured-list {
+    width: calc(100vw / var(--site-scale) - 64px);
+}
+
+@media (max-width: 760px) {
+    .featured-list {
+        width: calc(100vw / var(--site-scale) - 28px);
+    }
+}
