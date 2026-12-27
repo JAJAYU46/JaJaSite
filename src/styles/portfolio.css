@@ -929,6 +929,10 @@ html.dark-mode .post-full-content strong { color:var(--ice); }
 
 
 .author-card-button { border-color:var(--border); color:var(--muted); }
+.post-template .author-card-button,
+.post-template .read-next .section-heading h2 { color:#D8E5ED !important; }
+.post-template .author-card-button:hover,
+.post-template .author-card-button:focus-visible { color:#F0F9FF !important; }
 
 
 
@@ -2716,7 +2720,7 @@ body:has(.site-nav a[href*="about"][aria-current])
    ========================================= */
 
 :root {
-    --site-scale: 1.00;
+    --site-scale: 1.05;
 }
 
 html {
