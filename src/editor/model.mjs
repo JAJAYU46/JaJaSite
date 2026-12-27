@@ -71,6 +71,12 @@ export function resolveHeroBackground(hero, base = '/JaJaSite/') {
 export function spotlightMediaSignature(entry, project) {
   return JSON.stringify([entry.projectId, entry.mediaType, entry.mediaUrl || '', entry.poster || '', entry.playbackRate ?? 1, project.cover || '', project.coverAlt || project.title || '', project.coverPosition || 'center', (project.gallery || []).map(image => [image.url, image.alt, image.caption || ''])]);
 }
+export function resolveRedmarkTheme(value) {
+  const background = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : '#fbe8e8';
+  const channels = background.slice(1).match(/../g).map(hex => { const s = parseInt(hex, 16) / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  const light = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722 > .35;
+  return { background, title: light ? '#4e303b' : '#fff5f7', text: light ? '#694e54' : '#f1e4e7', accent: light ? '#914e5e' : '#ffd0da', border: light ? '#d7b0b5' : '#9c7180' };
+}
 export function assertSavedYouTubeSettings(requested, saved) {
   const same = (a, b) => (a ?? 1) === (b ?? 1);
   let matches = !!saved;
@@ -164,6 +170,13 @@ export function richText(markdown = '', base = '/JaJaSite/') {
   if (fence) out += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
   return out;
 }
+export function setMediaColumns(block, columns) {
+  if (!['image', 'imageText'].includes(block.type) || ![1, 2, 3, 4].includes(columns)) throw new Error('Choose 1, 2, 3, or 4 image columns.');
+  block.columns = columns;
+  block.additionalMedia ??= [];
+  while (block.additionalMedia.length < columns - 1) block.additionalMedia.push({ src: '', alt: '', caption: '', text: '', focalX: 50, focalY: 50 });
+  // Reducing columns hides additional items; it never discards their content.
+}
 export function renderBlock(block, base = '/JaJaSite/') {
   const e = escapeHtml, b = block;
   const image = item => item.src ? `<figure><img src="${e(imageUrl(item.src, base))}" alt="${e(item.alt)}" loading="lazy" referrerpolicy="no-referrer" style="object-position:${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 50)}%">${item.caption ? `<figcaption>${e(item.caption)}</figcaption>` : ''}</figure>` : '';
@@ -171,10 +184,16 @@ export function renderBlock(block, base = '/JaJaSite/') {
   if (b.type === 'paragraph') body = richText(b.text, base);
   if (b.type === 'heading') body = `<h${b.level || 3}>${e(b.text)}</h${b.level || 3}>`;
   if (b.type === 'list') { const tag = b.ordered ? 'ol' : 'ul'; body = `<${tag}>${b.items.map(t => `<li>${inline(t, base)}</li>`).join('')}</${tag}>`; }
-  if (b.type === 'image') body = image(b);
+  const columns = [1, 2, 3, 4].includes(b.columns) ? b.columns : 1;
+  const mediaItems = [b, ...(b.additionalMedia || [])].slice(0, columns);
+  const mediaGrid = render => `<div class="editor-media-grid" data-media-columns="${columns}" style="--media-columns:${columns}">${mediaItems.map(item => `<div class="editor-media-item">${render(item)}</div>`).join('')}</div>`;
+  if (b.type === 'image') body = columns === 1 ? image(b) : mediaGrid(image);
   if (b.type === 'youtube') { const url = youtubeEmbed(b.url); body = url ? `<figure><div class="editor-video"><iframe src="${e(url)}" data-project-youtube="${e(url)}" data-youtube-playback-rate="${e(b.playbackRate ?? 1)}" title="${e(b.caption || 'Project video')}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${b.caption ? `<figcaption>${e(b.caption)}</figcaption>` : ''}</figure>` : ''; }
   if (b.type === 'gallery') body = `<div class="editor-gallery">${b.images.map(image).join('')}</div>`;
-  if (b.type === 'imageText') body = `<div class="editor-image-text">${image(b)}<div>${richText(b.text, base)}</div></div>`;
+  if (b.type === 'imageText') {
+    const pair = item => `<div class="editor-image-text">${image(item)}<div>${richText(item.text, base)}</div></div>`;
+    body = columns === 1 ? pair(b) : mediaGrid(pair);
+  }
   if (b.type === 'divider') body = '<hr>';
   if (b.type === 'code') body = `<pre><code class="language-${e(b.language || 'text')}">${e(b.text)}</code></pre>`;
   const ratio = (b.ratio || '50/50').split('/').map(Number);
@@ -213,7 +232,14 @@ export function validateSections(sections) {
       if (b.type === 'heading') one(b.level, [3, 4, 5, 6], 'heading level');
       if (b.type === 'code') { text(b.language ?? 'text', 'Code language', 30); if (!/^[\w+-]*$/.test(b.language || 'text')) fail('Invalid code language.'); }
       if (b.type === 'list') { array(b.items, 'List items', 300); b.items.forEach(i => text(i, 'List item', 5000)); flag(b.ordered, 'Numbered list'); }
-      if (['image', 'imageText'].includes(b.type)) imageFields(b);
+      if (['image', 'imageText'].includes(b.type)) {
+        imageFields(b);
+        if (b.columns !== undefined) one(b.columns, [1, 2, 3, 4], 'image column count');
+        if (b.additionalMedia !== undefined) {
+          array(b.additionalMedia, 'Additional image items', 3);
+          for (const item of b.additionalMedia) { object(item, 'Image item'); imageFields(item); if (item.text !== undefined) text(item.text, 'Image item text', 50000); }
+        }
+      }
       if (b.type === 'gallery') { array(b.images, 'Gallery images', 30); b.images.forEach(imageFields); }
       if (b.type === 'youtube') { if (b.url && !youtubeEmbed(b.url)) fail('Enter a valid YouTube video or playlist URL.'); text(b.caption ?? '', 'Caption', 2000); if (b.playbackRate !== undefined && ![0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(b.playbackRate)) fail('Invalid YouTube playback speed.'); }
     }
@@ -230,10 +256,13 @@ export function validateMetadata(m) {
   if (m.youtubeUrl && !youtubeEmbed(m.youtubeUrl)) fail('Invalid project YouTube URL.');
   if (m.youtubePlaybackRate !== undefined && ![0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(m.youtubePlaybackRate)) fail('Invalid project YouTube playback speed.');
   for (const k of ['featured', 'showOnHome', 'draft']) flag(m[k], k);
+  if (m.flagship !== undefined) flag(m.flagship, 'Flagship Project');
+  if (m.redmark !== undefined) flag(m.redmark, 'Redmark');
   if (!Number.isFinite(m.order) || m.order < 0 || m.order > 100000) fail('Invalid project order.');
   return m;
 }
 export function validateHome(h) {
+  if (h?.projectAppearance !== undefined) { object(h.projectAppearance, 'Project appearance'); if (!/^#[0-9a-f]{6}$/i.test(h.projectAppearance.redmarkColor)) fail('Choose a valid Redmark color (#RRGGBB).'); }
   object(h, 'Homepage'); object(h.hero, 'Hero');
   for (const key of ['eyebrow', 'headline', 'name', 'description', 'portraitCaption']) text(h.hero[key], `Hero ${key}`, 3000);
   imageFields({ src: h.hero.portrait, alt: h.hero.portraitAlt, focalX: h.hero.focalX, focalY: h.hero.focalY });

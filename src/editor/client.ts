@@ -1,12 +1,12 @@
 import './editor.css';
 import '../styles/content-blocks.css';
 //import { assetUrl, imageUrl, resolveHeroBackground, safeUrl, youtubeEmbed, renderSections, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
-import { assetUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, assertSavedYouTubeSettings, safeUrl, youtubeEmbed, renderSections, richText, newBlock, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
+import { assetUrl, imageUrl, resolveHeroBackground, resolveRedmarkTheme, spotlightMediaSignature, spotlightPreviewIndex, assertSavedYouTubeSettings, safeUrl, youtubeEmbed, renderSections, richText, newBlock, setMediaColumns, blockTypes, layouts, ratios, icons, validateSections, validateHome, validateMetadata } from './model.mjs';
 import type { Section, Block } from './model.mjs';
 
 // Generic form records are validated again by the shared model and the server.
 type RecordData = Record<string, any>;
-type EditorDocument = { kind: string; id: string; revision: string; homeRevision?: string; title?: string; metadata?: RecordData; sections?: Section[]; content?: RecordData; migrated?: boolean };
+type EditorDocument = { kind: string; id: string; revision: string; homeRevision?: string; title?: string; metadata?: RecordData; sections?: Section[]; content?: RecordData; migrated?: boolean; projectAppearance?: { redmarkColor: string }; projectAppearanceChanged?: boolean };
 const base = import.meta.env.BASE_URL;
 const apiBase = `${base.replace(/\/$/, '')}/__editor/`;
 const uid = () => crypto.randomUUID();
@@ -139,6 +139,9 @@ async function saveChanges() {
     saving = true; editorMessage = ''; updateToolbar();
     const session = await api('session');
     if (!session.capabilities?.youtubePlaybackRates) throw new Error('The editor server is outdated. Your draft is retained. Stop the dev server (Ctrl+C), run pnpm run dev again, then reload and restore the draft before saving.');
+    if (draft.sections?.some(section => section.blocks.some(block => ['image', 'imageText'].includes(block.type) && ((block.columns || 1) > 1 || block.additionalMedia?.length))) && !session.capabilities?.mediaColumns) throw new Error('Restart pnpm run dev to enable multi-column Image blocks, then reload and restore this draft. No changes have been written.');
+    if (draft.kind === 'project' && draft.metadata?.flagship !== undefined && !session.capabilities?.flagshipProjects) throw new Error('Restart pnpm run dev to enable Flagship storage, then reload and restore this draft. No changes have been written.');
+    if (draft.kind === 'project' && (draft.metadata?.redmark !== undefined || draft.projectAppearanceChanged) && !session.capabilities?.redmarkProjects) throw new Error('Restart pnpm run dev to enable Redmark storage, then reload and restore this draft. No changes have been written.');
     const submitted = clone(draft);
     const result = await api('save', submitted);
     const editedWhileSaving = JSON.stringify(draft) !== JSON.stringify(submitted);
@@ -148,6 +151,9 @@ async function saveChanges() {
       storage.set(draftKey(), JSON.stringify(draft));
     }
     assertSavedYouTubeSettings(submitted, result.document);
+    if (submitted.kind === 'project' && submitted.metadata?.flagship !== undefined && submitted.metadata.flagship !== result.document?.metadata?.flagship) throw new Error('Flagship status was not confirmed in saved content. Your draft is retained; restart pnpm run dev before retrying.');
+    if (submitted.kind === 'project' && submitted.metadata?.redmark !== undefined && submitted.metadata.redmark !== result.document?.metadata?.redmark) throw new Error('Redmark status was not confirmed in saved content. Your draft is retained.');
+    if (submitted.projectAppearanceChanged && submitted.projectAppearance?.redmarkColor !== result.document?.projectAppearance?.redmarkColor) throw new Error('Shared Redmark color was not confirmed in saved content. Your draft is retained.');
     baseline = clone(result.document);
     if (editedWhileSaving) { dirty = true; editorMessage = 'Previous changes saved. Newer edits are still unsaved.'; }
     else { storage.remove(draftKey()); draft = result.document; dirty = false; editorMessage = 'Saved to content files.'; }
@@ -307,10 +313,22 @@ function sectionsPanel(box: HTMLElement) {
   });
 }
 function blockFields(parent: HTMLElement, block: Block) {
-  if (['paragraph', 'imageText'].includes(block.type)) richField(parent, block);
+  if (block.type === 'paragraph') richField(parent, block);
   if (block.type === 'heading') { inputField(parent, 'Heading text', block.text, value => { block.text = value; changed(); }); inputField(parent, 'Heading level', block.level, value => { block.level = Number(value); changed(); }, 'select', options(['3', '4', '5', '6'])); }
   if (block.type === 'list') { inputField(parent, 'List items (one per line)', block.items.join('\n'), value => { block.items = value.split('\n'); changed(); }, 'textarea'); inputField(parent, 'Numbered list', block.ordered, value => { block.ordered = value; changed(); }, 'checkbox'); }
-  if (['image', 'imageText'].includes(block.type)) { imageFields(parent, block); layoutPicker(parent, block); }
+  if (['image', 'imageText'].includes(block.type)) {
+    inputField(parent, block.type === 'image' ? 'Images per row' : 'Image + Text items per row', block.columns || 1, value => { setMediaColumns(block, Number(value)); changed(); renderPanel(); }, 'select', [1, 2, 3, 4].map(count => ({ value: String(count), label: `${count} ${count === 1 ? 'column' : 'columns'}` })));
+    const columns = block.columns || 1;
+    const items = [block, ...(block.additionalMedia || [])].slice(0, columns);
+    items.forEach((item, index) => {
+      const fields = columns === 1 ? parent : el('fieldset', 'ed-media-column');
+      if (columns > 1) { fields.append(el('legend', '', `${block.type === 'imageText' ? 'Image + Text' : 'Image'} ${index + 1}`)); parent.append(fields); }
+      if (block.type === 'imageText') richField(fields, item);
+      imageFields(fields, item);
+    });
+    if (block.additionalMedia?.length) parent.append(el('p', '', 'Reducing columns keeps hidden items for later. Select a larger count to show them again.'));
+    layoutPicker(parent, block);
+  }
   if (block.type === 'youtube') {
     const preview = el('div', 'ed-preview');
     const update = () => { preview.replaceChildren(); const url = youtubeEmbed(block.url); if (url) { const iframe = el('iframe'); iframe.src = url; configureProjectVideo(iframe, url, block.playbackRate); iframe.title = 'YouTube preview'; iframe.allowFullscreen = true; preview.append(iframe); } else preview.append(el('p', '', 'Paste a YouTube watch, short, embed, Shorts, or playlist URL.')); document.dispatchEvent(new Event('jaja:project-media')); };
@@ -335,9 +353,22 @@ function metadataFields(parent: HTMLElement, metadata: RecordData, creating = fa
   inputField(parent, 'Cover focal point', metadata.coverPosition, value => { metadata.coverPosition = value; if (!creating) changed(); }, 'select', options(['center', 'top', 'bottom', 'left', 'right']));
   inputField(parent, 'Project hero YouTube URL', metadata.youtubeUrl, value => { metadata.youtubeUrl = value; if (!creating) changed(); });
   youtubeSpeedField(parent, metadata.youtubePlaybackRate, rate => { metadata.youtubePlaybackRate = rate; if (!creating) changed(); }, 'Project hero YouTube playback speed');
-  for (const [key, label] of [['featured', 'Featured on homepage'], ['showOnHome', 'Show in More Projects'], ['draft', 'Draft / hidden from public build']]) inputField(parent, label, metadata[key], value => { metadata[key] = value; if (!creating) changed(); }, 'checkbox');
+  for (const [key, label] of [['flagship', 'Flagship Project'], ['redmark', 'Redmark'], ['featured', 'Featured on homepage'], ['showOnHome', 'Show in More Projects'], ['draft', 'Draft / hidden from public build']]) inputField(parent, label, metadata[key], value => { metadata[key] = value; if (!creating) changed(); }, 'checkbox');
+  if (!creating && draft?.kind === 'project') redmarkColorFields(parent);
   inputField(parent, 'Project listing order', metadata.order, value => { metadata.order = value; if (!creating) changed(); }, 'number');
   if (!creating) parent.append(button('Archive project', () => { if (!confirm('Archive this project? It will remain available locally and be removed from the public build after saving.')) return; metadata.draft = true; metadata.featured = false; changed(); renderPanel(); }));
+}
+function redmarkColorFields(parent: HTMLElement) {
+  const initial = draft?.projectAppearance?.redmarkColor || resolveRedmarkTheme().background;
+  const update = (value: string) => {
+    if (!draft) return;
+    draft.projectAppearance = { redmarkColor: value }; draft.projectAppearanceChanged = true;
+    if (/^#[0-9a-f]{6}$/i.test(value)) picker.value = value;
+    hex.value = value; changed();
+  };
+  const picker = inputField(parent, 'Shared Redmark color (all Projects cards)', initial, update, 'color') as HTMLInputElement;
+  const hex = inputField(parent, 'Redmark color hex (#RRGGBB)', initial, update) as HTMLInputElement;
+  parent.append(el('p', '', 'One shared color for all Redmark cards on Projects. Saved with Save Changes; homepage and article colors stay unchanged.'), button('Restore default Redmark color', () => update(resolveRedmarkTheme().background)));
 }
 // function heroPanel(box: HTMLElement) {
 //   const hero = draft!.content!.hero;
@@ -646,7 +677,7 @@ async function openCreatedProject(id: string) {
 function createProjectPanel() {
   if (dirty) { announce('Save or Cancel this page before creating a Project.'); return; }
   const box = openPanel('Create Project');
-  const input = { id: '', metadata: { title: '', description: '', projectCategory: 'robotics', technologies: [], cover: '', coverAlt: '', coverPosition: 'center', youtubeUrl: '', featured: false, showOnHome: false, draft: true, order: 100 }, sections: [] };
+  const input = { id: '', metadata: { title: '', description: '', projectCategory: 'robotics', technologies: [], cover: '', coverAlt: '', coverPosition: 'center', youtubeUrl: '', flagship: false, redmark: false, featured: false, showOnHome: false, draft: true, order: 100 }, sections: [] };
   inputField(box, 'Slug (permanent URL)', input.id, value => { input.id = value; }); metadataFields(box, input.metadata, true);
   box.append(el('p', '', 'New projects start as drafts. After adding content, turn off Draft / hidden and save to include the page in your next static build.'));
   const create = button('Create Project', async () => {
@@ -654,6 +685,8 @@ function createProjectPanel() {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.id)) { create.disabled = false; throw new Error('Use a lowercase, hyphenated project slug.'); }
     storage.set('jaja-editor-pending-project', input.id);
     try {
+      if (input.metadata.flagship && !(await api('session')).capabilities?.flagshipProjects) throw new Error('Restart pnpm run dev to enable Flagship storage before creating this project.');
+      if (input.metadata.redmark && !(await api('session')).capabilities?.redmarkProjects) throw new Error('Restart pnpm run dev to enable Redmark storage before creating this project.');
       const result = await api('create', input); storage.set('jaja-edit-mode', 'true'); dirty = false;
       await openCreatedProject(result.id);
     } catch (error) { storage.remove('jaja-editor-pending-project'); create.disabled = false; throw error; }

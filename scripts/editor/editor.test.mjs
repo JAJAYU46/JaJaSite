@@ -9,7 +9,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { createStorage, splitMarkdown, importSections } from './storage.mjs';
 import { localEditorPlugin } from './server.mjs';
-import { validateSections, validateHome, renderSections, richText, newBlock, youtubeEmbed, safeUrl, imageUrl, resolveHeroBackground, spotlightMediaSignature, spotlightPreviewIndex, createSpotlightIntro, assertSavedYouTubeSettings } from '../../src/editor/model.mjs';
+import { validateSections, validateHome, renderSections, renderBlock, richText, newBlock, setMediaColumns, youtubeEmbed, safeUrl, imageUrl, resolveHeroBackground, resolveRedmarkTheme, spotlightMediaSignature, spotlightPreviewIndex, createSpotlightIntro, assertSavedYouTubeSettings } from '../../src/editor/model.mjs';
 
 const root = resolve('.astro/editor-tests', randomUUID());
 await mkdir(root, { recursive: true });
@@ -19,11 +19,119 @@ await mkdir(resolve(root, 'public'), { recursive: true });
 const store = createStorage(root);
 const metadata = { title: 'Editor Test', description: 'Test content only.', projectCategory: 'robotics', technologies: ['ROS 2'], cover: '', coverAlt: '', coverPosition: 'center', youtubeUrl: '', featured: false, showOnHome: false, draft: true, order: 100 };
 
+test('Image and Image + Text support 1–4 independent columns without losing legacy or hidden content', async () => {
+  for (const type of ['image', 'imageText']) {
+    const block = { ...newBlock(type, randomUUID()), src: 'uploads/original.png', alt: 'Original image', caption: 'Original caption', text: '**Original text**' };
+    const legacy = renderBlock(block, '/custom/');
+    for (const columns of [1, 2, 3, 4]) {
+      setMediaColumns(block, columns);
+      block.additionalMedia.forEach((item, index) => Object.assign(item, { src: `uploads/extra-${index}.png`, alt: `Image ${index + 2}`, caption: `<caption ${index}>`, text: `**Text ${index + 2}**`, focalX: 25 + index }));
+      const sections = [{ id: randomUUID(), title: 'Columns', visible: true, blocks: [block] }]; validateSections(sections);
+      const html = renderSections(sections, '/custom/');
+      assert.equal((html.match(/<img /g) || []).length, columns);
+      assert(html.includes('/custom/uploads/original.png'));
+      if (columns > 1) { assert(html.includes(`data-media-columns="${columns}"`)); assert(html.includes('&lt;caption 0&gt;')); }
+      if (type === 'imageText') assert.equal((html.match(/class="editor-image-text"/g) || []).length, columns);
+    }
+    const additional = structuredClone(block.additionalMedia);
+    setMediaColumns(block, 1); assert.deepEqual(block.additionalMedia, additional); assert.equal(renderBlock(block, '/custom/'), legacy);
+    setMediaColumns(block, 4); assert.deepEqual(block.additionalMedia, additional);
+    const doc = await store.create({ id: `qa-columns-${type.toLowerCase()}`, metadata, sections: [{ id: randomUUID(), title: 'Media columns', visible: true, blocks: [block] }] });
+    const saved = await createStorage(root).load('project', doc.id); assert.deepEqual(saved.sections[0].blocks[0], block);
+    saved.sections[0].blocks[0].columns = 1; await store.save(saved);
+    const reopened = await store.load('project', doc.id); setMediaColumns(reopened.sections[0].blocks[0], 4);
+    assert.deepEqual(reopened.sections[0].blocks[0].additionalMedia, additional);
+  }
+});
+
+test('Multi-column image validation covers hidden items, sources, limits and focal points', () => {
+  const block = { ...newBlock('imageText', randomUUID()), src: 'uploads/first.png' }; setMediaColumns(block, 4);
+  const sections = [{ id: randomUUID(), title: 'Columns', visible: true, blocks: [block] }];
+  for (const count of [0, 5, '2', null]) { const invalid = structuredClone(sections); invalid[0].blocks[0].columns = count; assert.throws(() => validateSections(invalid), /column count/); }
+  block.columns = 1; block.additionalMedia[2].src = 'javascript:alert(1)'; assert.throws(() => validateSections(sections), /image source/);
+  block.additionalMedia[2].src = ''; block.additionalMedia[2].focalX = 101; assert.throws(() => validateSections(sections), /Focal point/);
+  block.additionalMedia[2].focalX = 50; block.additionalMedia.push({ src: '', alt: '', text: '' }); assert.throws(() => validateSections(sections), /Additional image items/);
+  assert.throws(() => setMediaColumns(newBlock('paragraph', randomUUID()), 2), /image columns/);
+});
+
+test('Flagship opt-in and opt-out persist independently of category, body, and homepage Featured', async () => {
+  const homeBefore = await readFile(resolve(root, 'src/data/home.json'), 'utf8');
+  const catalog = await store.projects();
+  // Normalize only the copied fixture; the user may already have chosen Flagships.
+  for (const project of catalog.filter(p => p.flagship)) { const doc = await store.load('project', project.id); doc.metadata.flagship = false; await store.save(doc); }
+  const chosen = [...catalog.filter(p => p.category === 'robotics').slice(0, 2), ...catalog.filter(p => p.category === 'software').slice(0, 1)];
+  assert.equal(chosen.length, 3);
+  for (const project of chosen) {
+    const path = resolve(root, 'src/content/posts', `${project.id}.md`);
+    const body = splitMarkdown(await readFile(path, 'utf8')).body;
+    const doc = await store.load('project', project.id); const category = doc.metadata.projectCategory, featured = doc.metadata.featured;
+    assert.equal(doc.metadata.flagship, false);
+    doc.metadata.flagship = true; await store.save(doc);
+    const saved = await createStorage(root).load('project', project.id);
+    assert.equal(saved.metadata.flagship, true); assert.equal(saved.metadata.projectCategory, category); assert.equal(saved.metadata.featured, featured);
+    assert.equal(splitMarkdown(await readFile(path, 'utf8')).body, body);
+  }
+  assert.equal((await store.projects()).filter(p => p.flagship).length, 3);
+  const doc = await store.load('project', chosen[0].id); doc.metadata.flagship = false; await store.save(doc);
+  assert.equal((await createStorage(root).load('project', doc.id)).metadata.flagship, false);
+  assert.equal(splitMarkdown(await readFile(resolve(root, 'src/content/posts', `${doc.id}.md`), 'utf8')).data.flagship, false);
+  assert.equal((await store.projects()).filter(p => p.flagship).length, 2);
+  assert.equal(await readFile(resolve(root, 'src/data/home.json'), 'utf8'), homeBefore);
+  const invalid = await store.load('project', doc.id); invalid.metadata.flagship = 'true'; await assert.rejects(store.save(invalid), /Flagship Project/);
+  const created = await store.create({ id: 'qa-new-flagship', metadata: { ...metadata, flagship: true }, sections: [{ id: randomUUID(), title: 'Overview', visible: true, blocks: [{ ...newBlock('paragraph', randomUUID()), text: 'QA Flagship fixture.' }] }] }); assert.equal(created.metadata.flagship, true);
+});
+
+test('Redmark persists independently and its shared color updates atomically without overwriting concurrent edits', async () => {
+  const catalog = (await store.projects()).filter(p => !p.id.startsWith('qa-'));
+  const original = await store.load('home');
+  const doc = await store.load('project', catalog[0].id);
+  const before = await readFile(resolve(root, 'src/content/posts', `${doc.id}.md`), 'utf8');
+  const originalFlagship = doc.metadata.flagship, category = doc.metadata.projectCategory;
+  assert.equal(typeof doc.metadata.redmark, 'boolean');
+  doc.metadata.redmark = true; doc.projectAppearance = { redmarkColor: '#f4dddd' }; doc.projectAppearanceChanged = true;
+  await store.save(doc);
+  let saved = await createStorage(root).load('project', doc.id);
+  assert.equal(saved.metadata.redmark, true); assert.equal(saved.metadata.flagship, originalFlagship); assert.equal(saved.metadata.projectCategory, category);
+  assert.equal(saved.projectAppearance.redmarkColor, '#f4dddd');
+  assert.equal((await store.load('project', catalog[1].id)).projectAppearance.redmarkColor, '#f4dddd');
+  const home = await store.load('home'); const withoutAppearance = structuredClone(home.content); delete withoutAppearance.projectAppearance;
+  const originalContent = structuredClone(original.content); delete originalContent.projectAppearance;
+  assert.deepEqual(withoutAppearance, originalContent, 'Shared color leaves Hero, timeline, and Featured content untouched.');
+  assert.equal(splitMarkdown(await readFile(resolve(root, 'src/content/posts', `${doc.id}.md`), 'utf8')).body, splitMarkdown(before).body);
+  saved.metadata.redmark = false; await store.save(saved); saved = await store.load('project', doc.id);
+  assert.equal(saved.metadata.redmark, false);
+  saved.metadata.redmark = 'true'; await assert.rejects(store.save(saved), /Redmark/);
+  saved = await store.load('project', doc.id); saved.projectAppearanceChanged = true; saved.projectAppearance.redmarkColor = 'red;display:none';
+  await assert.rejects(store.save(saved), /Redmark color/);
+  const stale = await store.load('project', doc.id); stale.projectAppearanceChanged = true; stale.projectAppearance.redmarkColor = '#ffeedd';
+  const other = await store.load('project', catalog[1].id); other.projectAppearanceChanged = true; other.projectAppearance.redmarkColor = '#fce1df'; await store.save(other);
+  const beforeConflict = await readFile(resolve(root, 'src/content/posts', `${doc.id}.md`), 'utf8');
+  await assert.rejects(store.save(stale), /Shared project colors changed/);
+  assert.equal(await readFile(resolve(root, 'src/content/posts', `${doc.id}.md`), 'utf8'), beforeConflict);
+  assert.equal((await store.load('project', doc.id)).projectAppearance.redmarkColor, '#fce1df');
+  assert.equal(resolveRedmarkTheme().background, '#fbe8e8');
+  assert.equal(resolveRedmarkTheme('invalid').background, '#fbe8e8');
+  assert.equal(resolveRedmarkTheme('#111111').title, '#fff5f7');
+  const badHome = await store.load('home'); badHome.content.projectAppearance.redmarkColor = 'transparent'; await assert.rejects(store.save(badHome), /Redmark color/);
+});
+
+test('Projects prioritizes multiple Flagships within a category, preserving existing secondary order', async () => {
+  const source = await readFile('src/data/portfolio.ts', 'utf8');
+  const functions = stripTypeScriptTypes(source.slice(source.indexOf('export function sortProjects')).replaceAll('export function', 'function'));
+  const sort = runInNewContext(`${functions}\nsortFlagshipProjects`);
+  const projects = [{ id: 'regular-first', data: { order: 1 } }, { id: 'flag-later', data: { order: 30, flagship: true } }, { id: 'flag-first', data: { order: 10, flagship: true } }, { id: 'regular-last', data: { order: 2, flagship: false } }];
+  assert.deepEqual([...projects].sort(sort).map(p => p.id), ['flag-first', 'flag-later', 'regular-first', 'regular-last']);
+  assert.deepEqual(projects.filter(p => !p.data.flagship).sort(sort).map(p => p.id), ['regular-first', 'regular-last']);
+});
+
 test('Save rejects outdated servers and dropped speeds without clearing drafts or reporting success', async () => {
   const source = await readFile('src/editor/client.ts', 'utf8');
   const save = stripTypeScriptTypes(source.slice(source.indexOf('async function saveChanges()'), source.indexOf('\nfunction removePencils()')));
-  for (const scenario of ['old-server', 'dropped-speed', 'saved', 'edit-during-save']) {
+  for (const scenario of ['old-server', 'dropped-speed', 'flag-old-server', 'flag-dropped', 'red-old-server', 'red-dropped', 'color-dropped', 'saved', 'edit-during-save']) {
     const initial = { kind: 'project', id: 'demo', revision: 'old', metadata: { youtubePlaybackRate: 1.5 }, sections: [] };
+    if (scenario.startsWith('flag-')) initial.metadata.flagship = true;
+    if (scenario.startsWith('red-')) initial.metadata.redmark = true;
+    if (scenario === 'color-dropped') { initial.projectAppearance = { redmarkColor: '#f4dddd' }; initial.projectAppearanceChanged = true; }
     const cache = new Map([['draft', JSON.stringify(initial)]]); let writes = 0;
     const context = {
       initial, clone: structuredClone, assertSavedYouTubeSettings,
@@ -31,11 +139,14 @@ test('Save rejects outdated servers and dropped speeds without clearing drafts o
       storage: { set: (key, value) => cache.set(key, value), remove: key => cache.delete(key) }, draftKey: () => 'draft',
       location: { reload() { assert.fail('Save must not force a reload before the user sees confirmation.'); } },
       api: async (route, payload) => {
-        if (route === 'session') return scenario === 'old-server' ? {} : { capabilities: { youtubePlaybackRates: true } };
+        if (route === 'session') return scenario === 'old-server' ? {} : { capabilities: { youtubePlaybackRates: true, flagshipProjects: scenario !== 'flag-old-server', redmarkProjects: scenario !== 'red-old-server' } };
         writes++;
         if (scenario === 'edit-during-save') context.changeDuringSave();
         const document = structuredClone(payload); document.revision = 'new';
         if (scenario === 'dropped-speed') delete document.metadata.youtubePlaybackRate;
+        if (scenario === 'flag-dropped') delete document.metadata.flagship;
+        if (scenario === 'red-dropped') delete document.metadata.redmark;
+        if (scenario === 'color-dropped') delete document.projectAppearance;
         return { document };
       },
     };
@@ -45,6 +156,11 @@ test('Save rejects outdated servers and dropped speeds without clearing drafts o
     assert.equal(result.saving, false);
     if (scenario === 'old-server') { assert.equal(writes, 0); assert.match(result.editorMessage, /server is outdated/); }
     if (scenario === 'dropped-speed') { assert.match(result.editorMessage, /not confirmed/); assert.equal(result.draft.revision, 'new'); }
+    if (scenario === 'flag-old-server') { assert.equal(writes, 0); assert.match(result.editorMessage, /Flagship storage/); }
+    if (scenario === 'flag-dropped') assert.match(result.editorMessage, /Flagship status was not confirmed/);
+    if (scenario === 'red-old-server') { assert.equal(writes, 0); assert.match(result.editorMessage, /Redmark storage/); }
+    if (scenario === 'red-dropped') assert.match(result.editorMessage, /Redmark status was not confirmed/);
+    if (scenario === 'color-dropped') assert.match(result.editorMessage, /Redmark color was not confirmed/);
     if (scenario === 'saved') { assert.equal(result.dirty, false); assert.equal(cache.size, 0); assert.match(result.editorMessage, /^Saved/); }
     else { assert.equal(result.dirty, true); assert(cache.has('draft')); }
     if (scenario === 'edit-during-save') { assert.equal(result.draft.metadata.youtubePlaybackRate, 2); assert.match(result.editorMessage, /Newer edits/); }
@@ -500,13 +616,24 @@ test('authenticated local HTTP API: login, session cookie, CSRF, Origin, Host, u
   assert.equal((await fetch(url + 'save', { method: 'POST', headers, body: JSON.stringify(home) })).status, 200);
   const session = await (await fetch(url + 'session', { headers })).json(); assert.equal(session.authenticated, true);
   assert.equal(session.capabilities.youtubePlaybackRates, true);
+  assert.equal(session.capabilities.flagshipProjects, true);
+  assert.equal(session.capabilities.redmarkProjects, true);
+  assert.equal(session.capabilities.mediaColumns, true);
   const project = await (await fetch(url + 'document?kind=project&id=qa-project-youtube-speeds', { headers })).json();
   project.metadata.youtubePlaybackRate = 1.75;
+  project.metadata.flagship = true;
+  project.metadata.redmark = true; project.projectAppearance = { redmarkColor: '#f4dddd' }; project.projectAppearanceChanged = true;
   project.sections[0].blocks[0].playbackRate = 0.75;
   const response = await fetch(url + 'save', { method: 'POST', headers, body: JSON.stringify(project) }); assert.equal(response.status, 200);
   assertSavedYouTubeSettings(project, (await response.json()).document);
   const reopened = await (await fetch(url + 'document?kind=project&id=qa-project-youtube-speeds', { headers })).json();
   assert.equal(reopened.metadata.youtubePlaybackRate, 1.75); assert.equal(reopened.sections[0].blocks[0].playbackRate, 0.75);
+  assert.equal(reopened.metadata.flagship, true);
+  assert.equal(reopened.metadata.redmark, true); assert.equal(reopened.projectAppearance.redmarkColor, '#f4dddd');
+  reopened.metadata.flagship = false;
+  reopened.metadata.redmark = false;
+  const unflag = await fetch(url + 'save', { method: 'POST', headers, body: JSON.stringify(reopened) }); assert.equal(unflag.status, 200);
+  const cleared = (await unflag.json()).document; assert.equal(cleared.metadata.flagship, false); assert.equal(cleared.metadata.redmark, false);
   assert.equal((await fetch(url + 'logout', { method: 'POST', headers, body: '{}' })).status, 200);
   assert.equal((await fetch(url + 'projects', { headers })).status, 401);
 });

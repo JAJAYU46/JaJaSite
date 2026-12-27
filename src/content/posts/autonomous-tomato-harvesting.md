@@ -189,7 +189,9 @@
   ],
   "coverPosition": "center",
   "draft": false,
-  "youtubePlaybackRate": 1.5
+  "youtubePlaybackRate": 1.5,
+  "flagship": false,
+  "redmark": true
 }
 ---
 

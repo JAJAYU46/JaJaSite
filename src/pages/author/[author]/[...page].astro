@@ -8,6 +8,7 @@ import Website from '../../../components/icons/Website.astro';
 import Twitter from '../../../components/icons/Twitter.astro';
 import Facebook from '../../../components/icons/Facebook.astro';
 import Rss from '../../../components/icons/Rss.astro';
+import '../../../styles/author.css';
 
 export async function getStaticPaths({ paginate }: any) {
   const allPosts = await getCollection('posts', ({ data }) => !data.draft);
@@ -43,8 +44,6 @@ export async function getStaticPaths({ paginate }: any) {
 }
 
 const { author } = Astro.params;
-// Keep existing bookmarks useful while author links now lead to the portfolio.
-if (author === 'jaja') return Astro.redirect(getAssetUrl('/projects/'), 301);
 const { pageProps, maxPages } = Astro.props;
 const { page } = pageProps;
 
@@ -66,16 +65,20 @@ const authorProfileImg = authorData.picture ? getAssetUrl(authorData.picture) : 
 
 <Layout title={authorData.name} description={authorData.bio} image={coverImage} current="author">
     <!-- Header -->
-    <header class={`site-header outer ${coverImage ? '' : 'no-cover'}`} style={coverImage ? `background-image: url(${coverImage})` : ''}>
+    <header class="site-header outer">
         <div class="inner">
             <SiteNav current="author" />
-            <div class="site-header-content">
+        </div>
+    </header>
+    <section class="author-intro outer" aria-labelledby="author-name" style={coverImage ? { '--author-cover': `url(${JSON.stringify(coverImage)})` } : undefined}>
+        <div class="inner">
+            <div class="author-intro-content">
                 {authorProfileImg && (
                     <img class="author-profile-image" src={authorProfileImg} alt={authorData.name} />
                 )}
-                <h1 class="site-title">{authorData.name}</h1>
+                <h1 id="author-name">{authorData.name}</h1>
                 {authorData.bio && (
-                    <h2 class="author-bio">{authorData.bio}</h2>
+                    <p class="author-bio">{authorData.bio}</p>
                 )}
                 <div class="author-meta">
                     {authorData.location && (
@@ -105,12 +108,12 @@ const authorProfileImg = authorData.picture ? getAssetUrl(authorData.picture) : 
                 </div>
             </div>
         </div>
-    </header>
+    </section>
 
     <!-- Main Content Area -->
-    <main id="site-main" class="site-main outer" role="main">
+    <main id="site-main" class="site-main outer author-projects" role="main">
         <div class="inner">
-            <div class="post-feed" data-max-pages={maxPages} data-base-url={getAssetUrl(`/author/${author}/`)}>
+            <div class="post-feed standard-feed" data-max-pages={maxPages} data-base-url={getAssetUrl(`/author/${author}/`)}>
                 {page.data.map((post: any) => (
                     <PostCard post={post} />
                 ))}

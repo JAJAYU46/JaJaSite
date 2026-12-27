@@ -7,7 +7,7 @@ import { newBlock, validateSections, validateMetadata, validateHome } from '../.
 export const revision = value => createHash('sha256').update(value).digest('hex');
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const reserved = new Set(['about', 'projects', 'admin', 'author', 'tag', 'feed', '404', 'page-backup', 'index', 'src', 'uploads']);
-const metadataKeys = ['title', 'description', 'projectCategory', 'technologies', 'cover', 'coverAlt', 'coverPosition', 'youtubeUrl', 'youtubePlaybackRate', 'showOnHome', 'draft', 'order'];
+const metadataKeys = ['title', 'description', 'projectCategory', 'technologies', 'cover', 'coverAlt', 'coverPosition', 'youtubeUrl', 'youtubePlaybackRate', 'flagship', 'redmark', 'showOnHome', 'draft', 'order'];
 const metadataOnly = input => Object.fromEntries(metadataKeys.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
 export function validSlug(id) { return typeof id === 'string' && id.length < 120 && slugPattern.test(id) && !reserved.has(id); }
 export function splitMarkdown(source) {
@@ -107,7 +107,7 @@ export function createStorage(root, base = '/JaJaSite/') {
       const { data } = splitMarkdown(await read(`src/content/posts/${file}`));
       if (!data.projectCategory) continue;
       const id = file.slice(0, -3);
-      entries.push({ id, title: data.title, description: data.description || '', technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || data.title, coverPosition: data.coverPosition || 'center', gallery: data.gallery || [], youtubeUrl: data.youtubeUrl || '', draft: !!data.draft, featured: home.featured.projects.some(p => p.projectId === id && p.visible), category: data.projectCategory });
+      entries.push({ id, title: data.title, description: data.description || '', technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || data.title, coverPosition: data.coverPosition || 'center', gallery: data.gallery || [], youtubeUrl: data.youtubeUrl || '', draft: !!data.draft, flagship: !!data.flagship, redmark: !!data.redmark, featured: home.featured.projects.some(p => p.projectId === id && p.visible), category: data.projectCategory });
     }
     return entries;
   }
@@ -120,7 +120,8 @@ export function createStorage(root, base = '/JaJaSite/') {
     if (kind === 'project' && !data.projectCategory) throw new Error('Only portfolio projects can be edited.');
     const homeSource = await read(homePath); const home = JSON.parse(homeSource);
     return { kind, id: kind === 'about' ? 'about' : id, revision: revision(source), homeRevision: revision(homeSource), title: kind === 'about' ? data.editorTitle || 'About Me' : data.title,
-      metadata: kind === 'project' ? { title: data.title, description: data.description || '', projectCategory: data.projectCategory, technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || '', coverPosition: data.coverPosition || 'center', youtubeUrl: data.youtubeUrl || '', youtubePlaybackRate: data.youtubePlaybackRate ?? 1, featured: home.featured.projects.some(p => p.projectId === id && p.visible), showOnHome: !!data.showOnHome, draft: !!data.draft, order: data.order ?? 100 } : undefined,
+      projectAppearance: kind === 'project' ? { redmarkColor: home.projectAppearance?.redmarkColor || '#fbe8e8' } : undefined,
+      metadata: kind === 'project' ? { title: data.title, description: data.description || '', projectCategory: data.projectCategory, technologies: data.technologies || [], cover: data.cover || '', coverAlt: data.coverAlt || '', coverPosition: data.coverPosition || 'center', youtubeUrl: data.youtubeUrl || '', youtubePlaybackRate: data.youtubePlaybackRate ?? 1, flagship: !!data.flagship, redmark: !!data.redmark, featured: home.featured.projects.some(p => p.projectId === id && p.visible), showOnHome: !!data.showOnHome, draft: !!data.draft, order: data.order ?? 100 } : undefined,
       sections: data.editorSections || importSections(body, path), migrated: !!data.editorSections };
   }
   async function verifyHome(content) {
@@ -150,14 +151,23 @@ export function createStorage(root, base = '/JaJaSite/') {
         if (data.projectCategory !== metadata.projectCategory) data.tags = [...new Set([metadata.projectCategory, ...(data.tags || []).filter(t => !['robotics', 'software', 'embedded'].includes(t))])];
         Object.assign(data, metadata); if (!data.youtubeUrl) delete data.youtubeUrl;
         const homeSource = await read(homePath); const home = JSON.parse(homeSource);
+        let homeChanged = false;
         const previous = home.featured.projects.find(p => p.projectId === document.id);
         const wasFeatured = !!previous?.visible;
         if (featured !== wasFeatured) {
           if (document.homeRevision !== revision(homeSource)) throw Object.assign(new Error('Homepage Featured selection changed. Reload before saving.'), { status: 409 });
           if (previous) previous.visible = featured;
           else if (featured) home.featured.projects.push({ projectId: document.id, title: '', description: '', cover: '', visible: true });
-          changes.push([homePath, JSON.stringify(home, null, 2) + '\n']);
+          homeChanged = true;
         }
+        if (document.projectAppearanceChanged === true) {
+          const color = document.projectAppearance?.redmarkColor;
+          if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Choose a valid Redmark color (#RRGGBB).');
+          if (document.homeRevision !== revision(homeSource)) throw Object.assign(new Error('Shared project colors changed on disk. Reload before saving; your draft is retained.'), { status: 409 });
+          home.projectAppearance = { ...home.projectAppearance, redmarkColor: color };
+          homeChanged = true;
+        }
+        if (homeChanged) changes.push([homePath, JSON.stringify(home, null, 2) + '\n']);
       }
       // The original Markdown body is retained byte-for-byte after frontmatter.
       changes.push([path, encodeMarkdown(data, body)]);
@@ -205,5 +215,5 @@ export function createStorage(root, base = '/JaJaSite/') {
     await writeFile(await safePath(path, true), buffer, { flag: 'wx' });
     return { url: path.slice(7) };
   }
-  return { root, load, save, create, projects, media, upload, capabilities: { youtubePlaybackRates: true } };
+  return { root, load, save, create, projects, media, upload, capabilities: { youtubePlaybackRates: true, flagshipProjects: true, redmarkProjects: true, mediaColumns: true } };
 }

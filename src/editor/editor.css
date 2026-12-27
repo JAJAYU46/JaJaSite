@@ -48,3 +48,5 @@
 .jaja-editing .cinematic-stage .cinematic-content,.jaja-editing .cinematic-stage .cinematic-overlay,.jaja-editing .cinematic-stage .cinematic-badge { opacity:1!important; pointer-events:auto; }
 @media(max-width:600px) { #jaja-editor .ed-bar { width:calc(100% - 24px); } #jaja-editor .ed-status { flex-basis:100%; } }
 @media(prefers-reduced-motion:reduce) { #jaja-editor *,.jaja-pencil { transition:none!important; } }
+.ed-media-column { min-width:0; margin:16px 0; padding:14px; border:1px solid #456a7c; border-radius:6px; }
+.ed-media-column legend { padding:0 6px; font-weight:600; color:#c4e1ec; }

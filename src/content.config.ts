@@ -29,6 +29,8 @@ const posts = defineCollection({
     disqus: z.boolean().optional(),
     draft: z.boolean().default(false),
     featured: z.boolean().default(false),
+    flagship: z.boolean().default(false),
+    redmark: z.boolean().default(false),
     featuredOrder: z.number().optional(),
     projectCategory: z.string().optional(),
     technologies: z.array(z.string()).default([]),

@@ -17,3 +17,7 @@ export const timeline = home.timeline.filter(item => item.visible);
 export function sortProjects(a: {data: {order: number}}, b: {data: {order: number}}) {
   return a.data.order - b.data.order;
 }
+// Only the Projects listing uses this priority; homepage ordering stays independent.
+export function sortFlagshipProjects(a: {data: {order: number; flagship?: boolean}}, b: {data: {order: number; flagship?: boolean}}) {
+  return Number(!!b.data.flagship) - Number(!!a.data.flagship) || sortProjects(a, b);
+}

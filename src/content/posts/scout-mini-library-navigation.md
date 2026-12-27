@@ -155,7 +155,9 @@
     }
   ],
   "coverPosition": "center",
-  "draft": false
+  "draft": false,
+  "youtubePlaybackRate": 1,
+  "flagship": false
 }
 ---
 

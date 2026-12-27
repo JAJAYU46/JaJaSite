@@ -24,8 +24,183 @@
   "featuredOrder": 1,
   "editorSections": [
     {
+      "id": "legacy-e0d5d796b1-section-0",
+      "title": "Overview",
+      "visible": true,
+      "blocks": [
+        {
+          "id": "legacy-e0d5d796b1-block-0",
+          "type": "paragraph",
+          "text": "LIVO-based SLAM & Relocalization System is a LiDAR-Visual-Inertial SLAM system with loop closure and map-based global relocalization. \n",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        },
+        {
+          "id": "e041dcae-c2c4-4368-be30-6bbf3ca4e7ba",
+          "type": "paragraph",
+          "text": "\n### My Key Achievements\n- Extended FAST-LIVO2 from pure odometry to a complete SLAM and Relocalization System.\n- Implemented Scan Context-based Loop Closure and Pose Graph Optimization to correct global drift.\n- Developed Map-Based Relocalization with automatic 6-DoF initial pose estimation.\n- Enabled Prior-Map Localization using optimized global maps.\n- Optimized memory efficiency and long-term system stability for continuous robot operation.\n\n### System Configuration\n- Host Platform: AMD x86-64 Desktop PC\n- Operating System: Ubuntu 24.04 LTS\n- Robotics Framework: ROS 2 Jazzy\n- Programming Languages: C++, Python 3\n- Version Control: Git",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        }
+      ]
+    },
+    {
+      "id": "d03589ae-1b93-4996-b30c-67df68e20700",
+      "title": "Contributions | Jul–Dec 2026",
+      "visible": true,
+      "blocks": [
+        {
+          "id": "ed9cae1b-fe28-4662-85c8-20e80fcd9613",
+          "type": "image",
+          "text": "",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "uploads/12289e06-a894-449e-aba3-6c27bf124d5b.jpg",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        },
+        {
+          "id": "20a20832-f99f-4ae7-90d8-880220504bf3",
+          "type": "paragraph",
+          "text": "> This portfolio presents a high-level overview of my engineering contributions. Proprietary implementation details and confidential project information are intentionally omitted.\n",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        }
+      ]
+    },
+    {
+      "id": "legacy-e0d5d796b1-section-1",
+      "title": "High-Level System Architecture",
+      "visible": false,
+      "blocks": [
+        {
+          "id": "legacy-e0d5d796b1-block-1",
+          "type": "paragraph",
+          "text": "High-level architecture of the extended FAST-LIVO2 SLAM and relocalization system.",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        },
+        {
+          "id": "dff90324-5eaa-4e39-9445-8a6854b6623b",
+          "type": "image",
+          "text": "",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "uploads/9c4dd8ec-74bb-4af5-8d85-61c3d89204b6.png",
+          "alt": "",
+          "caption": "LIVO-Based SLAM & Relocalization System Architecture",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        }
+      ]
+    },
+    {
+      "id": "7d071969-3b6e-4170-9861-dbbe320df1d8",
+      "title": "New Section",
+      "visible": false,
+      "blocks": [
+        {
+          "id": "c7fcc5bb-8322-49e9-a648-932647da5011",
+          "type": "paragraph",
+          "text": "This portfolio presents a high-level overview of my engineering contributions. Proprietary implementation details and confidential project information are intentionally omitted.",
+          "level": 3,
+          "items": [],
+          "ordered": false,
+          "src": "",
+          "alt": "",
+          "caption": "",
+          "url": "",
+          "images": [],
+          "layout": "full",
+          "ratio": "50/50",
+          "align": "center",
+          "size": "large",
+          "aspect": "natural",
+          "language": "text",
+          "focalX": 50,
+          "focalY": 50
+        }
+      ]
+    },
+    {
       "id": "d1c8980d-4796-4aaa-92c3-7742e89f2820",
-      "title": "System DEMO",
+      "title": "System Demo",
       "visible": true,
       "blocks": [
         {
@@ -52,65 +227,9 @@
       ]
     },
     {
-      "id": "legacy-e0d5d796b1-section-0",
-      "title": "Overview",
-      "visible": true,
-      "blocks": [
-        {
-          "id": "legacy-e0d5d796b1-block-0",
-          "type": "paragraph",
-          "text": "A LiDAR-Visual-Inertial SLAM system with loop closure and map-based global relocalization.",
-          "level": 3,
-          "items": [],
-          "ordered": false,
-          "src": "",
-          "alt": "",
-          "caption": "",
-          "url": "",
-          "images": [],
-          "layout": "full",
-          "ratio": "50/50",
-          "align": "center",
-          "size": "large",
-          "aspect": "natural",
-          "language": "text",
-          "focalX": 50,
-          "focalY": 50
-        }
-      ]
-    },
-    {
-      "id": "legacy-e0d5d796b1-section-1",
-      "title": "Technical Focus",
-      "visible": true,
-      "blocks": [
-        {
-          "id": "legacy-e0d5d796b1-block-1",
-          "type": "paragraph",
-          "text": "- SLAM system integration\n- Scan Context loop detection\n- ICP registration\n- Pose graph optimization\n- Global relocalization\n- Runtime and memory optimization",
-          "level": 3,
-          "items": [],
-          "ordered": false,
-          "src": "",
-          "alt": "",
-          "caption": "",
-          "url": "",
-          "images": [],
-          "layout": "full",
-          "ratio": "50/50",
-          "align": "center",
-          "size": "large",
-          "aspect": "natural",
-          "language": "text",
-          "focalX": 50,
-          "focalY": 50
-        }
-      ]
-    },
-    {
       "id": "legacy-e0d5d796b1-section-2",
       "title": "System Architecture",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-2",
@@ -159,7 +278,7 @@
     {
       "id": "legacy-e0d5d796b1-section-3",
       "title": "My Contributions",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-4",
@@ -187,7 +306,7 @@
     {
       "id": "legacy-e0d5d796b1-section-4",
       "title": "Technical Implementation",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-5",
@@ -215,7 +334,7 @@
     {
       "id": "legacy-e0d5d796b1-section-5",
       "title": "Challenges & Solutions",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-6",
@@ -243,7 +362,7 @@
     {
       "id": "legacy-e0d5d796b1-section-6",
       "title": "Results & Evaluation",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-7",
@@ -271,7 +390,7 @@
     {
       "id": "legacy-e0d5d796b1-section-7",
       "title": "Additional Media / Resources",
-      "visible": true,
+      "visible": false,
       "blocks": [
         {
           "id": "legacy-e0d5d796b1-block-8",
@@ -301,7 +420,9 @@
   "coverAlt": "",
   "coverPosition": "center",
   "draft": false,
-  "youtubePlaybackRate": 1
+  "youtubePlaybackRate": 1,
+  "flagship": true,
+  "redmark": true
 }
 ---
 
