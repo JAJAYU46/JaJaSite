@@ -434,6 +434,31 @@ test('Spotlight structural edits retain slide identity and detect media changes'
   assert.notEqual(spotlightMediaSignature(entry, { ...project, gallery: [] }), signature);
 });
 
+test('Editable Markdown groups quotes while preserving inline formatting, lists, fences and safe HTML', () => {
+  assert.equal(richText('Before\n\n> **Important** *detail*\n> Second line\n\nAfter'), '<p>Before</p><blockquote class="editor-blockquote"><p><strong>Important</strong> <em>detail</em><br>Second line</p></blockquote><p>After</p>');
+  assert.equal(richText('> First\n>\n> Second\r\n'), '<blockquote class="editor-blockquote"><p>First</p><p>Second</p></blockquote>');
+  const list = richText('- Before\n> - Quoted item\n> - Another\n- After');
+  assert.equal(list, '<ul><li>Before</li></ul><blockquote class="editor-blockquote"><ul><li>Quoted item</li><li>Another</li></ul></blockquote><ul><li>After</li></ul>');
+  assert.equal(richText('```text\n> literal\n```'), '<pre><code>&gt; literal</code></pre>');
+  assert.equal(richText('> ```\n> > literal code\n> ```'), '<blockquote class="editor-blockquote"><pre><code>&gt; literal code</code></pre></blockquote>');
+  assert.equal((richText('> Outer\n> > Nested').match(/<blockquote /g) || []).length, 2);
+  assert.equal(richText('1 > 0\n\n>literal'), '<p>1 &gt; 0</p><p>&gt;literal</p>');
+  const safe = richText('> <script>alert(1)</script> [unsafe](javascript:alert(1))\n> [Resource](https://example.com/report)');
+  assert(!safe.includes('<script>')); assert(!safe.includes('href="javascript:')); assert(safe.includes('rel="noopener noreferrer"'));
+  assert(richText('> '.repeat(1000) + 'Deep quote').includes('Deep quote'), 'Bound nesting rather than overflowing the renderer stack.');
+});
+
+test('Blockquotes survive content save/reopen and use the same renderer for paragraph and Image + Text', async () => {
+  const blocks = ['paragraph', 'imageText'].map(type => ({ ...newBlock(type, randomUUID()), text: '> **Saved quote**\n> Continued line' }));
+  const sections = [{ id: randomUUID(), title: 'Quotes', visible: true, blocks }];
+  const before = renderSections(sections);
+  const doc = await store.create({ id: 'qa-markdown-blockquotes', metadata, sections });
+  const saved = await createStorage(root).load('project', doc.id);
+  assert.equal(renderSections(saved.sections), before);
+  assert.equal((before.match(/<blockquote class="editor-blockquote">/g) || []).length, 2);
+  assert.equal(saved.sections[0].blocks[0].text, blocks[0].text, 'Store the original Markdown, not generated HTML.');
+});
+
 test('safe YouTube variants, URL restrictions, and nonexecuting rich text', () => {
   for (const url of ['https://youtu.be/FapvpN5wpkc', 'https://www.youtube.com/watch?v=FapvpN5wpkc', 'https://www.youtube.com/embed/FapvpN5wpkc', 'https://www.youtube.com/shorts/FapvpN5wpkc']) assert.equal(youtubeEmbed(url), 'https://www.youtube-nocookie.com/embed/FapvpN5wpkc');
   assert.match(youtubeEmbed('https://youtube.com/playlist?list=PL-example'), /videoseries\?list=PL-example/);

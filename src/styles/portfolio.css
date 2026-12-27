@@ -2753,4 +2753,21 @@ html {
     tab-size: 4;
 }
 
+/* Only quotes emitted by the editable Markdown renderer receive this style. */
+blockquote.editor-blockquote {
+  margin:1.25em 0;
+  padding:0 0 0 1.1rem;
+  border-left:2px solid #38bdf8 !important;
+  color:#94a3b8 !important;
+  font-style:normal;
+}
+/* Preserve the requested muted color against existing Project/About body rules. */
+.site-wrapper .site-main .post-full-content .content-block blockquote.editor-blockquote :is(p,li),
+.hero-description blockquote.editor-blockquote :is(p,li) {
+  color:#94a3b8 !important;
+  font-style:normal;
+}
+blockquote.editor-blockquote p { margin:0 0 .65em; }
+blockquote.editor-blockquote > :last-child { margin-bottom:0; }
+
 

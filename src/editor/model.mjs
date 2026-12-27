@@ -147,18 +147,22 @@ function inline(text, base) {
   s = escapeHtml(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_([^_\n]+)_/g, '<em>$1</em>');
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
 }
-export function richText(markdown = '', base = '/JaJaSite/') {
+export function richText(markdown = '', base = '/JaJaSite/', quoteDepth = 0) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  let out = '', paragraph = [], list = '', fence = false, code = [];
+  let out = '', paragraph = [], list = '', fence = false, code = [], quote = [];
   const flushParagraph = () => { if (paragraph.length) out += `<p>${paragraph.map(s => inline(s, base)).join('<br>')}</p>`; paragraph = []; };
   const closeList = () => { if (list) out += `</${list}>`; list = ''; };
+  const flushQuote = () => { if (quote.length) { out += `<blockquote class="editor-blockquote">${richText(quote.join('\n'), base, quoteDepth + 1)}</blockquote>`; quote = []; } };
   for (const line of lines) {
     if (/^```/.test(line)) {
-      flushParagraph(); closeList();
+      flushQuote(); flushParagraph(); closeList();
       if (fence) { out += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`; code = []; }
       fence = !fence; continue;
     }
     if (fence) { code.push(line); continue; }
+    const quoted = quoteDepth < 32 && /^>(?:[ \t](.*)|$)/.exec(line);
+    if (quoted) { flushParagraph(); closeList(); quote.push(quoted[1] || ''); continue; }
+    flushQuote();
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     const item = /^\s*(?:([-*+])|\d+[.)])\s+(.+)$/.exec(line);
     if (!line.trim()) { flushParagraph(); closeList(); }
@@ -166,7 +170,7 @@ export function richText(markdown = '', base = '/JaJaSite/') {
     else if (item) { flushParagraph(); const tag = item[1] ? 'ul' : 'ol'; if (list !== tag) { closeList(); out += `<${tag}>`; list = tag; } out += `<li>${inline(item[2], base)}</li>`; }
     else { closeList(); paragraph.push(line); }
   }
-  flushParagraph(); closeList();
+  flushQuote(); flushParagraph(); closeList();
   if (fence) out += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
   return out;
 }

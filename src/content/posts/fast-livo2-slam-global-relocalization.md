@@ -1,7 +1,7 @@
 ---
 {
   "title": "LIVO2-based SLAM & Relocalization System for AMR Robot",
-  "description": "A LiDAR-Visual-Inertial SLAM system with loop closure and map-based global relocalization.",
+  "description": "An integrated LiDAR-Visual-Inertial SLAM system for autonomous mobile robots, featuring loop closure, global drift correction, and map-based relocalization.",
   "date": "2026-11-08",
   "dateVerified": false,
   "author": "jaja",
@@ -31,7 +31,7 @@
         {
           "id": "legacy-e0d5d796b1-block-0",
           "type": "paragraph",
-          "text": "LIVO-based SLAM & Relocalization System is a LiDAR-Visual-Inertial SLAM system with loop closure and map-based global relocalization. \n",
+          "text": "*Robotics Engineering Internship | Jul–Dec 2026*\nThe LIVO-based SLAM & Relocalization System integrates LiDAR, visual, and inertial sensing with loop closure and keyframe-based global relocalization. Developed and validated using real LiDAR, camera, and IMU hardware through real-world field testing, the system was subsequently integrated into a physical AMR platform by the team as part of continued development.",
           "level": 3,
           "items": [],
           "ordered": false,
@@ -52,7 +52,7 @@
         {
           "id": "e041dcae-c2c4-4368-be30-6bbf3ca4e7ba",
           "type": "paragraph",
-          "text": "\n### My Key Achievements\n- Extended FAST-LIVO2 from pure odometry to a complete SLAM and Relocalization System.\n- Implemented Scan Context-based Loop Closure and Pose Graph Optimization to correct global drift.\n- Developed Map-Based Relocalization with automatic 6-DoF initial pose estimation.\n- Enabled Prior-Map Localization using optimized global maps.\n- Optimized memory efficiency and long-term system stability for continuous robot operation.\n\n### System Configuration\n- Host Platform: AMD x86-64 Desktop PC\n- Operating System: Ubuntu 24.04 LTS\n- Robotics Framework: ROS 2 Jazzy\n- Programming Languages: C++, Python 3\n- Version Control: Git",
+          "text": "\n### My Key Achievements\n- Extended FAST-LIVO2 from pure odometry to a complete SLAM and Relocalization System.\n- Implemented Scan Context-based Loop Closure and Pose Graph Optimization to correct global drift.\n- Developed Map-Based Relocalization with automatic 6-DoF initial pose estimation.\n- Enabled Prior-Map Localization using optimized global maps.\n- Optimized memory efficiency and long-term system stability for continuous robot operation.\n- Developed and validated the system using real LiDAR, camera, and IMU hardware through **real-world field testing**.\n\n### System Configuration\n- Host Platform: AMD x86-64 Desktop PC\n- Operating System: Ubuntu 24.04 LTS\n- Robotics Framework: ROS 2 Jazzy\n- Programming Languages: C++, Python 3\n- Version Control: Git",
           "level": 3,
           "items": [],
           "ordered": false,
@@ -101,7 +101,7 @@
         {
           "id": "20a20832-f99f-4ae7-90d8-880220504bf3",
           "type": "paragraph",
-          "text": "> This portfolio presents a high-level overview of my engineering contributions. Proprietary implementation details and confidential project information are intentionally omitted.\n",
+          "text": "\n> **Portfolio Note**\n>\n> *This portfolio presents a high-level overview of my engineering contributions, with proprietary implementation details and confidential information intentionally omitted.*",
           "level": 3,
           "items": [],
           "ordered": false,
@@ -213,7 +213,7 @@
           "src": "",
           "alt": "",
           "caption": "",
-          "url": "https://youtu.be/6IRhM7jnC5A",
+          "url": "https://youtu.be/dLtTe91mq84",
           "images": [],
           "layout": "full",
           "ratio": "50/50",
